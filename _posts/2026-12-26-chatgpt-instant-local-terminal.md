@@ -22,6 +22,10 @@ The missing piece was OpenAI's `tunnel-client`. It connects a local or private M
 
 The relevant setup surfaces were the [OpenAI Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels), [runtime API keys](https://platform.openai.com/settings/organization/api-keys), and [ChatGPT connector settings](https://chatgpt.com/#settings/Connectors). The runtime credential needs the tunnel permissions required by the client; tunnel administration and runtime use are separate privileges. The exact workspace and plan requirements should be checked against the current product documentation rather than inferred from this one setup.
 
+The request path is shown below. The tunnel client and MCP server are separate local processes with different jobs.
+
+![Connection flow from ChatGPT through the OpenAI tunnel and local tunnel client to the restricted MCP server.](/images/chatgpt-instant-terminal/connection-flow.svg)
+
 The app that ultimately appeared in my ChatGPT Business workspace was named `realmachine-tunnel`. In Instant, I asked it to run `pwd`. It returned the actual working directory, exit code, output, and timestamps. Follow-up commands identified the Mac as Darwin on ARM64 and inspected a Git repository. Then I asked it to create a post in this Jekyll repository. It read an existing post, wrote a new Markdown file, checked Git status, and later revised the post in place.
 
 That was the first satisfying end-to-end loop: inspect, understand, edit, verify, repeat. It was also the moment I realized how much authority I had handed over.
@@ -50,6 +54,10 @@ I tightened the permissions on my personal home directory and, with the other lo
 The MCP server now runs as `aiagent`, not as my administrator account. A root-owned launcher starts that one fixed executable as the restricted user, with a deliberately small environment. The personal account owns the tunnel process and its runtime credential; the child MCP process does not receive the tunnel API key.
 
 ![RealMachine trust boundaries: ChatGPT connects through the tunnel in the personal account, which launches the MCP server under the separate aiagent account.](/images/chatgpt-instant-terminal/architecture.svg)
+
+The account separation is summarized here.
+
+![Separate personal and agent macOS identities, with the tunnel credential on the personal side and selected repositories on the agent side.](/images/chatgpt-instant-terminal/security-boundaries.svg)
 
 This is still not a complete sandbox. The shell can do anything that the `aiagent` account itself is permitted to do, including access to permitted network services and modify its own files. macOS permissions reduce the blast radius; they do not make arbitrary shell execution harmless.
 
@@ -112,6 +120,10 @@ I also began checking the repositories' own test and build workflows. The observ
 | `resume-ats` | Ruff passed; 1,485 tests passed, 46 skipped |
 | `helmfile` | `go vet ./...` and `go build` passed; full tests require Helm |
 | `mealplan` | Integration test runner could not access Docker's personal-user socket |
+
+The observed checks are summarized below.
+
+![Repository verification results from the isolated workspace.](/images/chatgpt-instant-terminal/repository-checks.svg)
 
 The Docker restriction is intentional. I did not grant the agent access to the personal Docker socket just to make one test suite run. That is a useful example of a boundary taking precedence over convenience.
 
