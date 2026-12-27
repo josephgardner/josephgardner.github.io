@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title desc">
+<title id="title">I ran out of Codex usage. I still wanted a terminal.</title>
+<desc id="desc">A cinematic dark technical illustration showing ChatGPT connected through an outbound tunnel to a Mac terminal, with a separate protected AI agent workspace.</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101b2a"/><stop offset="1" stop-color="#172b37"/></linearGradient>
+ <linearGradient id="glow" x2="1"><stop stop-color="#34d5c2"/><stop offset="1" stop-color="#4d91ff"/></linearGradient>
+ <filter id="blur"><feGaussianBlur stdDeviation="34"/></filter>
+ <style>text{font-family:Inter,-apple-system,BlinkMacSystemFont,Arial,sans-serif}.eyebrow{font-size:19px;letter-spacing:5px;font-weight:700;fill:#71d9ce}.headline{font-size:56px;font-weight:800;fill:#f2f6fa}.sub{font-size:22px;fill:#aebfcd}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:17px;fill:#a7d8d1}.tiny{font-size:14px;fill:#92a9b9}</style>
+</defs>
+<rect width="1200" height="630" rx="30" fill="url(#bg)"/>
+<circle cx="990" cy="115" r="170" fill="#2bb8a7" opacity=".15" filter="url(#blur)"/>
+<circle cx="205" cy="520" r="190" fill="#3679df" opacity=".12" filter="url(#blur)"/>
+<path d="M0 465 C260 390 420 575 690 470 S1030 390 1200 445" stroke="#35566a" stroke-width="2" fill="none" opacity=".55"/>
+<text class="eyebrow" x="78" y="92">A LOCAL AI DEVELOPMENT EXPERIMENT</text>
+<text class="headline" x="78" y="178">I ran out of Codex usage.</text>
+<text class="headline" x="78" y="244">I still wanted a terminal.</text>
+<text class="sub" x="80" y="291">Getting ChatGPT Instant onto a real Mac — without handing over the keys.</text>
+<!-- connection nodes -->
+<g transform="translate(80 365)">
+ <rect width="255" height="166" rx="18" fill="#142b39" stroke="#42647a" stroke-width="2"/>
+ <circle cx="38" cy="39" r="10" fill="#43d7c3"/>
+ <text x="62" y="46" font-size="21" font-weight="700" fill="#eff7fb">ChatGPT Instant</text>
+ <text class="tiny" x="26" y="91">MCP request</text>
+ <path d="M26 111H220" stroke="#365569" stroke-width="2"/>
+ <text class="mono" x="26" y="140">tool call → result</text>
+</g>
+<path d="M345 448H430" stroke="url(#glow)" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M416 436L432 448L416 460" stroke="#50cfc3" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g transform="translate(440 365)">
+ <rect width="285" height="166" rx="18" fill="#142b39" stroke="#42647a" stroke-width="2"/>
+ <circle cx="29" cy="36" r="6" fill="#f1b86b"/><circle cx="49" cy="36" r="6" fill="#6ed4a6"/><circle cx="69" cy="36" r="6" fill="#63a9ee"/>
+ <text x="25" y="78" font-size="21" font-weight="700" fill="#eff7fb">Outbound tunnel</text>
+ <text class="tiny" x="25" y="111">Local client · private socket</text>
+ <text class="mono" x="25" y="142">authenticated / online</text>
+</g>
+<path d="M735 448H820" stroke="url(#glow)" stroke-width="4" fill="none" stroke-linecap="round"/>
+<path d="M806 436L822 448L806 460" stroke="#50cfc3" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g transform="translate(830 365)">
+ <rect width="290" height="166" rx="18" fill="#102d2b" stroke="#3e9f8d" stroke-width="2"/>
+ <text x="25" y="48" font-size="21" font-weight="700" fill="#eff7fb">Restricted Mac user</text>
+ <text class="tiny" x="25" y="82">aiagent · standard account</text>
+ <path d="M25 101H265" stroke="#31665f" stroke-width="2"/>
+ <text class="mono" x="25" y="130">~/git  ·  MCP shell</text>
+ <text class="tiny" x="25" y="151">separate identity, limited access</text>
+</g>
+<text x="80" y="584" font-size="15" letter-spacing="2" fill="#7893a5">REALMACHINE</text>
+<text x="1120" y="584" text-anchor="end" font-size="15" fill="#7893a5">NATIVE MACOS · MCP · SECURITY</text>
+</svg>

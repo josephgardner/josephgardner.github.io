@@ -3,6 +3,16 @@ layout: post
 title: I Ran Out of Codex Usage. I Still Wanted a Terminal.
 permalink: /chatgpt-instant-local-terminal/
 description: "How I connected ChatGPT Instant to a real Mac terminal, then rebuilt the setup around a restricted macOS account."
+image: /public/images/chatgpt-instant-terminal/hero-banner.svg
+image_type: image/svg+xml
+image_alt: "ChatGPT Instant connected through an outbound tunnel to a restricted Mac AI development account"
+image_width: 1200
+image_height: 630
+hero: true
+hero_eyebrow: "Field Notes · RealMachine"
+hero_dek: "Getting ChatGPT Instant onto a real Mac — without handing over the keys."
+hero_image: /public/images/chatgpt-instant-terminal/hero-banner.svg
+hero_image_alt: "ChatGPT, outbound tunnel, and isolated aiagent Mac workspace"
 comments: true
 ---
 
