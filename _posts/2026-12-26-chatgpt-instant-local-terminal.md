@@ -24,7 +24,7 @@ The relevant setup surfaces were the [OpenAI Platform tunnel settings](https://p
 
 The request path is shown below. The tunnel client and MCP server are separate local processes with different jobs.
 
-![Connection flow from ChatGPT through the OpenAI tunnel and local tunnel client to the restricted MCP server.](/images/chatgpt-instant-terminal/connection-flow.svg)
+![Connection flow from ChatGPT through the OpenAI tunnel and local tunnel client to the restricted MCP server.](/public/images/chatgpt-instant-terminal/connection-flow.svg)
 
 The app that ultimately appeared in my ChatGPT Business workspace was named `realmachine-tunnel`. In Instant, I asked it to run `pwd`. It returned the actual working directory, exit code, output, and timestamps. Follow-up commands identified the Mac as Darwin on ARM64 and inspected a Git repository. Then I asked it to create a post in this Jekyll repository. It read an existing post, wrote a new Markdown file, checked Git status, and later revised the post in place.
 
@@ -53,11 +53,11 @@ I tightened the permissions on my personal home directory and, with the other lo
 
 The MCP server now runs as `aiagent`, not as my administrator account. A root-owned launcher starts that one fixed executable as the restricted user, with a deliberately small environment. The personal account owns the tunnel process and its runtime credential; the child MCP process does not receive the tunnel API key.
 
-![RealMachine trust boundaries: ChatGPT connects through the tunnel in the personal account, which launches the MCP server under the separate aiagent account.](/images/chatgpt-instant-terminal/architecture.svg)
+![RealMachine trust boundaries: ChatGPT connects through the tunnel in the personal account, which launches the MCP server under the separate aiagent account.](/public/images/chatgpt-instant-terminal/architecture.svg)
 
 The account separation is summarized here.
 
-![Separate personal and agent macOS identities, with the tunnel credential on the personal side and selected repositories on the agent side.](/images/chatgpt-instant-terminal/security-boundaries.svg)
+![Separate personal and agent macOS identities, with the tunnel credential on the personal side and selected repositories on the agent side.](/public/images/chatgpt-instant-terminal/security-boundaries.svg)
 
 This is still not a complete sandbox. The shell can do anything that the `aiagent` account itself is permitted to do, including access to permitted network services and modify its own files. macOS permissions reduce the blast radius; they do not make arbitrary shell execution harmless.
 
@@ -93,7 +93,7 @@ I also changed the server's activity logging so it records operation metadata ra
 
 The little terminal dashboard grew out of wanting to see whether the tunnel was healthy without dumping raw logs or credentials. It reads the tunnel's health and metrics endpoints and displays status, uptime, polled command count, queue depth, and recorded mean latency. It refreshes in place rather than clearing the entire terminal, so it does not flicker, and it restores the terminal cursor when stopped.
 
-![RealMachine terminal dashboard showing an online tunnel, private Unix socket transport, uptime, 160 polled commands, an empty queue, and recorded mean latency.](/images/chatgpt-instant-terminal/realmachine-dashboard.webp)
+![RealMachine terminal dashboard showing an online tunnel, private Unix socket transport, uptime, 160 polled commands, an empty queue, and recorded mean latency.](/public/images/chatgpt-instant-terminal/realmachine-dashboard.webp)
 
 The dashboard is deliberately read-only. It is a status display, not an administration interface. This actual capture shows the tunnel online over its private Unix socket, with 160 commands polled and no commands waiting. The displayed 2,416.6 ms mean latency is a snapshot of the tunnel client’s recorded samples, not a benchmark or a guarantee of per-command response time.
 
@@ -123,7 +123,7 @@ I also began checking the repositories' own test and build workflows. The observ
 
 The observed checks are summarized below.
 
-![Repository verification results from the isolated workspace.](/images/chatgpt-instant-terminal/repository-checks.svg)
+![Repository verification results from the isolated workspace.](/public/images/chatgpt-instant-terminal/repository-checks.svg)
 
 The Docker restriction is intentional. I did not grant the agent access to the personal Docker socket just to make one test suite run. That is a useful example of a boundary taking precedence over convenience.
 
