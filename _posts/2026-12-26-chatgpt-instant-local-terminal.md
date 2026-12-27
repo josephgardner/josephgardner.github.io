@@ -48,16 +48,18 @@ The tunnel itself was not the main issue. The process on the other end had too m
 
 ## Give the agent its own Mac account
 
-I created a separate standard macOS user named `aiagent` (UID 503). It is not an administrator and has its own home directory and development workspace:
+I created a separate standard macOS user for the agent. Its account name and numeric UID are omitted here. It is not an administrator and has its own home directory and development workspace:
 
 ```text
-/Users/aiagent/
+~/
 ├── .local/
 │   ├── bin/
 │   ├── mcp-server/
 │   └── share/fnm/
-└── git/
+└── git/       # isolated working copies
 ```
+
+Account names and machine-specific paths are generalized here; the dedicated account is referred to simply as the agent account.
 
 I tightened the permissions on my personal home directory and, with the other local user's approval, on the other household account's home directory too. Live checks from the agent account confirmed that neither personal home directory, the personal SSH directory, or the personal tunnel configuration could be traversed.
 
@@ -109,27 +111,11 @@ The dashboard is deliberately read-only. It is a status display, not an administ
 
 ## A real development workspace
 
-The agent has independent clones of seven repositories:
+The agent has independent working copies of several selected GitHub repositories, including web, language-tooling, infrastructure, and application projects. I am deliberately not listing repository names, owners, or URLs here.
 
-- `josephgardner/cranklm` (Crankreader and Neuron Lab)
-- `josephgardner/josephgardner.github.io` (this site)
-- `josephgardner/isitcg`
-- `josephgardner/helmfile`
-- `josephgardner/tripl`
-- `josephgardner/resume-ats`
-- `josephgardner/mealplan`
+GitHub write access was verified with temporary branches in the selected repositories. Those branches were removed after the test. No project source files were changed as part of environment setup.
 
-GitHub write access was verified with a temporary branch in each of the six newly added repositories. The branch was removed after the test. No project source files were changed as part of environment setup.
-
-I also began checking the repositories' own test and build workflows. The observed baseline in this workspace was:
-
-| Repository | Verification |
-|---|---|
-| `isitcg` | 49 tests passed |
-| `tripl` | 26 tests passed |
-| `resume-ats` | Ruff passed; 1,485 tests passed, 46 skipped |
-| `helmfile` | `go vet ./...` and `go build` passed; full tests require Helm |
-| `mealplan` | Integration test runner could not access Docker's personal-user socket |
+I also checked representative project workflows. The observed baseline included passing JavaScript and language-tooling test suites, a Python application suite with 1,485 tests passing and 46 skipped, and a Go project whose static checks and build passed. One container-based integration suite could not run because the agent account intentionally lacks access to the personal Docker socket. Project names and identifying details are omitted.
 
 The observed checks are summarized below.
 

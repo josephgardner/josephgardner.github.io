@@ -38,7 +38,7 @@
 <g transform="translate(830 365)">
  <rect width="290" height="166" rx="18" fill="#102d2b" stroke="#3e9f8d" stroke-width="2"/>
  <text x="25" y="48" font-size="21" font-weight="700" fill="#eff7fb">Restricted Mac user</text>
- <text class="tiny" x="25" y="82">aiagent · standard account</text>
+ <text class="tiny" x="25" y="82">agent account · standard account</text>
  <path d="M25 101H265" stroke="#31665f" stroke-width="2"/>
  <text class="mono" x="25" y="130">~/git  ·  MCP shell</text>
  <text class="tiny" x="25" y="151">separate identity, limited access</text>
