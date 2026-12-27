@@ -85,7 +85,9 @@ I also changed the server's activity logging so it records operation metadata ra
 
 The little terminal dashboard grew out of wanting to see whether the tunnel was healthy without dumping raw logs or credentials. It reads the tunnel's health and metrics endpoints and displays status, uptime, polled command count, queue depth, and recorded mean latency. It refreshes in place rather than clearing the entire terminal, so it does not flicker, and it restores the terminal cursor when stopped.
 
-The dashboard is deliberately read-only. It is a status display, not an administration interface. The screenshot captured during the experiment shows the online state, private Unix socket transport, uptime, polled command count, queue depth, and recorded mean latency. Its counters are a snapshot, not a performance guarantee. The original capture still needs to be added to the repository; I have not substituted a mock screenshot for it.
+![RealMachine terminal dashboard showing an online tunnel, private Unix socket transport, uptime, 160 polled commands, an empty queue, and recorded mean latency.](/images/chatgpt-instant-terminal/realmachine-dashboard.webp)
+
+The dashboard is deliberately read-only. It is a status display, not an administration interface. This actual capture shows the tunnel online over its private Unix socket, with 160 commands polled and no commands waiting. The displayed 2,416.6 ms mean latency is a snapshot of the tunnel client’s recorded samples, not a benchmark or a guarantee of per-command response time.
 
 ## A real development workspace
 
