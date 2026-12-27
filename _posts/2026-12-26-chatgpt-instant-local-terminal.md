@@ -1,6 +1,6 @@
 ---
 layout: post
-title: I Ran Out of Codex Usage. I Still Wanted a Terminal.
+title: Giving ChatGPT Instant a Terminal—Without Giving It My Mac
 permalink: /chatgpt-instant-local-terminal/
 description: "How I connected ChatGPT Instant to a real Mac terminal, then rebuilt the setup around a restricted macOS account."
 image: /public/images/chatgpt-instant-terminal/hero-banner.svg
