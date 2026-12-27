@@ -2,158 +2,123 @@
 layout: post
 title: I Ran Out of Codex Usage. I Still Wanted a Terminal.
 permalink: /chatgpt-instant-local-terminal/
-description: "Getting ChatGPT Instant to read, write, and execute commands on my Mac after exhausting my shared usage allowance."
+description: "How I connected ChatGPT Instant to a real Mac terminal, then rebuilt the setup around a restricted macOS account."
 comments: true
 ---
 
-I ran out of Codex usage while working on a project. I could still talk to ChatGPT in Instant mode, but I wanted to do more than talk about code. I wanted it to open my files, run commands, make changes, and check its work on the Mac sitting in front of me.
+I ran out of Codex usage while working on a project. I could still talk to ChatGPT in Instant mode, but I wanted to do more than talk about code. I wanted it to open files, run commands, make changes, run tests, and check its work on the Mac sitting in front of me.
 
-I didn't particularly care how it got there. SSH, HTTP, MCP, a terminal bridge: any of those would have been fine. The important thing was that I didn't have to spend the rest of the evening copying commands out of a chat window and pasting the results back in.
+I didn't particularly care how it got there. SSH, HTTP, MCP, a terminal bridge: any of those would have been fine. The important thing was not having to spend the rest of the evening copying commands out of a chat window and pasting results back in.
 
-## The MCP server running on my Mac
+What started as a connectivity experiment turned into something more interesting: a small, native macOS development environment for an AI agent, with its own user account, workspace, GitHub access, and explicit security boundaries.
 
-I'm using [flrngel/local-mcp-server](https://github.com/flrngel/local-mcp-server), a Node.js MCP server that exposes shell execution, working-directory inspection, and file uploads. My installed package reports version 1.0.0. The working directory is set with `MCP_CWD`.
+## First, get a terminal across the tunnel
 
-The initial local configuration looked like this (substitute your own absolute workspace path):
+I was already experimenting with a Node.js Model Context Protocol server: [flrngel/local-mcp-server](https://github.com/flrngel/local-mcp-server). It exposes shell execution and file upload over MCP stdio. Its workspace root is configured with `MCP_CWD`.
 
-```json
-{
-  "mcpServers": {
-    "realmachine": {
-      "command": "npx",
-      "args": ["-y", "github:flrngel/local-mcp-server"],
-      "env": {
-        "MCP_CWD": "/Users/YOU/git/crankreader"
-      }
-    }
-  }
-}
+The server worked locally and I could discover its tools with the MCP Inspector. That proved the process itself worked; it did not prove that ChatGPT's web interface could reach it.
+
+The missing piece was OpenAI's `tunnel-client`. It connects a local or private MCP server to the OpenAI control plane over an outbound tunnel. The tunnel client runs locally; the MCP server is launched as a stdio child process. This meant I did not need to expose an inbound SSH port or build a public HTTP command endpoint.
+
+The relevant setup surfaces were the [OpenAI Platform tunnel settings](https://platform.openai.com/settings/organization/tunnels), [runtime API keys](https://platform.openai.com/settings/organization/api-keys), and [ChatGPT connector settings](https://chatgpt.com/#settings/Connectors). The runtime credential needs the tunnel permissions required by the client; tunnel administration and runtime use are separate privileges. The exact workspace and plan requirements should be checked against the current product documentation rather than inferred from this one setup.
+
+The app that ultimately appeared in my ChatGPT Business workspace was named `realmachine-tunnel`. In Instant, I asked it to run `pwd`. It returned the actual working directory, exit code, output, and timestamps. Follow-up commands identified the Mac as Darwin on ARM64 and inspected a Git repository. Then I asked it to create a post in this Jekyll repository. It read an existing post, wrote a new Markdown file, checked Git status, and later revised the post in place.
+
+That was the first satisfying end-to-end loop: inspect, understand, edit, verify, repeat. It was also the moment I realized how much authority I had handed over.
+
+## The first setup was too powerful
+
+Initially, the MCP server ran as my everyday macOS user. `MCP_CWD` set the starting directory, but it was not a filesystem sandbox. A shell launched as my account could potentially reach files and credentials available to that account, even when the command started in one project directory.
+
+The tunnel itself was not the main issue. The process on the other end had too much authority. SSH or HTTP would not have fixed that. I needed to change the operating-system identity running the shell.
+
+## Give the agent its own Mac account
+
+I created a separate standard macOS user named `aiagent` (UID 503). It is not an administrator and has its own home directory and development workspace:
+
+```text
+/Users/aiagent/
+├── .local/
+│   ├── bin/
+│   ├── mcp-server/
+│   └── share/fnm/
+└── git/
 ```
 
-I verified tool discovery independently using the MCP Inspector. On my Mac, Node is managed by fnm, so I used its absolute executable path rather than relying on an interactive shell's PATH:
+I tightened the permissions on my personal home directory and, with the other local user's approval, on the other household account's home directory too. Live checks from the agent account confirmed that neither personal home directory, the personal SSH directory, or the personal tunnel configuration could be traversed.
 
-```sh
-/usr/bin/env MCP_CWD="$HOME/git/crankreader" \
-  /opt/homebrew/bin/fnm exec --using=default \
-  npx -y @modelcontextprotocol/inspector@1 --cli --method tools/list \
-  /opt/homebrew/bin/fnm exec --using=default \
-  npx -y github:flrngel/local-mcp-server
+The MCP server now runs as `aiagent`, not as my administrator account. A root-owned launcher starts that one fixed executable as the restricted user, with a deliberately small environment. The personal account owns the tunnel process and its runtime credential; the child MCP process does not receive the tunnel API key.
+
+![RealMachine trust boundaries: ChatGPT connects through the tunnel in the personal account, which launches the MCP server under the separate aiagent account.](/images/chatgpt-instant-terminal/architecture.svg)
+
+This is still not a complete sandbox. The shell can do anything that the `aiagent` account itself is permitted to do, including access to permitted network services and modify its own files. macOS permissions reduce the blast radius; they do not make arbitrary shell execution harmless.
+
+## Keep the credential on the tunnel side
+
+The tunnel runtime key is stored in the personal account's login Keychain. The startup wrapper retrieves it at launch and starts `tunnel-client`. The key is not copied into the agent's home directory or passed to the MCP child process.
+
+The agent has a separate GitHub fine-grained personal access token limited to selected repositories. Git's macOS Keychain helper initially tried to use a Keychain belonging to the personal account, which does not exist in the agent account. I configured the agent's Git credential helper explicitly and verified read/write access by creating and deleting a temporary test branch in each authorized repository.
+
+There is an important trade-off here: the current Git credential store is a file protected by the agent account's filesystem permissions, not an encrypted credential broker. A compromised process running as `aiagent` could read that token. Its repository scope and expiration are therefore important, and a stronger broker remains desirable.
+
+## Make the tunnel diagnostics private
+
+The tunnel client's health server originally listened on `127.0.0.1:8080`. Loopback is not the same thing as private to one user: other local processes can often reach localhost too.
+
+I moved the diagnostics interface to a Unix-domain socket inside the personal account's protected state directory:
+
+```text
+~/.local/state/realmachine/health.sock
 ```
 
-The Inspector confirmed the server exposed the tools. That proved the local MCP process worked, not that ChatGPT's web interface could reach it.
+After restarting the LaunchAgent, checks confirmed that the TCP listener on port 8080 was closed while the tunnel remained healthy. The agent can use the MCP connection without being given access to the personal account's Keychain or tunnel configuration.
 
-## Wiring it into ChatGPT Business
+## Patch and test the MCP server
 
-The important distinction was between a local Codex plugin and a workspace app that ChatGPT can access remotely. I was using the ChatGPT web interface in a Business workspace. My initial local plugin configuration was not sufficient to establish that connection.
+The installed server was version 1.0.0 at upstream revision `c63a008f0550dc8e0f8c759c0f1de58fcb634b06`. An npm audit reported a high-severity advisory affecting the installed Zod dependency. I staged an update to Zod 4.6.6, pinned the upstream Git revision, and tested the candidate before replacing the agent's active package directory.
 
-The working setup uses OpenAI's `tunnel-client`, installed on my Mac through Homebrew (version 0.0.23 at the time of this test). It connects a local stdio MCP process to the OpenAI control plane over an outbound tunnel. No public DNS record or inbound SSH port is needed for this setup.
+The staging tests covered MCP tool discovery, shell execution, environment overrides, file uploads, default overwrite denial, explicit overwrite, path traversal rejection, symlink-ancestor rejection, and metadata-only activity logging. The production dependency audit then reported zero known vulnerabilities. That is a package-audit result, not a claim that the whole system is vulnerability-free.
 
-The relevant setup surfaces are:
+I also changed the server's activity logging so it records operation metadata rather than raw shell commands or file paths. Agent-side logs are not tamper-proof against a process running as the same user; stronger host-side audit protection is still a future improvement.
 
-- [OpenAI Platform tunnels](https://platform.openai.com/settings/organization/tunnels): create or select a tunnel.
-- [Runtime API keys](https://platform.openai.com/settings/organization/api-keys): create a runtime credential with Tunnels Read and Use permissions.
-- [ChatGPT app settings](https://chatgpt.com/#settings/Connectors): configure the custom app in the intended workspace and select the tunnel.
+## A terminal that tells me what's happening
 
-According to the installed client's help, creating or managing tunnels requires Tunnels Read and Manage permissions; admin-key creation has its own permission requirement. The runtime daemon does not need an admin key. The user selecting the tunnel in ChatGPT also needs Tunnels Use. These are Platform permissions, separate from the ChatGPT workspace's app controls. I used a Business workspace, but I haven't established whether Business is strictly required or which other plans support this configuration.
+The little terminal dashboard grew out of wanting to see whether the tunnel was healthy without dumping raw logs or credentials. It reads the tunnel's health and metrics endpoints and displays status, uptime, polled command count, queue depth, and recorded mean latency. It refreshes in place rather than clearing the entire terminal, so it does not flicker, and it restores the terminal cursor when stopped.
 
-### The actual tunnel configuration
+The dashboard is deliberately read-only. It is a status display, not an administration interface. The screenshot captured during the experiment shows the online state, private Unix socket transport, uptime, polled command count, queue depth, and recorded mean latency. Its counters are a snapshot, not a performance guarantee. The original capture still needs to be added to the repository; I have not substituted a mock screenshot for it.
 
-My working profile is `~/.config/tunnel-client/realmachine.yaml`. Rather than launch the server through npx on every startup, it points directly to an installed Node entry point. The following is an excerpt of the actual profile, with credentials omitted and my home directory generalized:
+## A real development workspace
 
-```yaml
-config_version: 1
-control_plane:
-  tunnel_id: "<your tunnel ID>"
-  api_key: "<your runtime credential>"
-health:
-  listen_addr: "127.0.0.1:8080"
-mcp:
-  commands:
-    - channel: main
-      command: "/usr/bin/env MCP_CWD=/Users/YOU/git/crankreader /opt/homebrew/bin/fnm exec --using=default node /Users/YOU/.config/tunnel-client/realmachine-server/node_modules/local-mcp-server/dist/index.js"
-```
+The agent has independent clones of seven repositories:
 
-This is not the entire generated profile. Use the client's initialization command to generate a profile appropriate to your organization, and retain its other settings. Keep real credentials out of source control and use supported secret references where possible.
+- `josephgardner/cranklm` (Crankreader and Neuron Lab)
+- `josephgardner/josephgardner.github.io` (this site)
+- `josephgardner/isitcg`
+- `josephgardner/helmfile`
+- `josephgardner/tripl`
+- `josephgardner/resume-ats`
+- `josephgardner/mealplan`
 
-The server entry point above exists on my machine. For a fresh installation, an example way to install the package at that location is:
+GitHub write access was verified with a temporary branch in each of the six newly added repositories. The branch was removed after the test. No project source files were changed as part of environment setup.
 
-```sh
-mkdir -p "$HOME/.config/tunnel-client/realmachine-server"
-npm install --prefix "$HOME/.config/tunnel-client/realmachine-server" \
-  github:flrngel/local-mcp-server
-```
+I also began checking the repositories' own test and build workflows. The observed baseline in this workspace was:
 
-That installation command is a suggested reproduction step, not a recorded replay of my original installation. For a reproducible deployment, review the source and pin a trusted revision.
+| Repository | Verification |
+|---|---|
+| `isitcg` | 49 tests passed |
+| `tripl` | 26 tests passed |
+| `resume-ats` | Ruff passed; 1,485 tests passed, 46 skipped |
+| `helmfile` | `go vet ./...` and `go build` passed; full tests require Helm |
+| `mealplan` | Integration test runner could not access Docker's personal-user socket |
 
-The client documents a local stdio starter profile and these validation and foreground startup commands:
+The Docker restriction is intentional. I did not grant the agent access to the personal Docker socket just to make one test suite run. That is a useful example of a boundary taking precedence over convenience.
 
-```sh
-tunnel-client help quickstart
-tunnel-client doctor --profile realmachine --explain
-tunnel-client run --profile realmachine
-```
+## What remains unfinished
 
-Once the profile is configured and running, check the local health endpoints:
+This is a working, evolving setup, not a packaged product or a security certification. I have not yet verified recovery after a full reboot, confirmed revocation of the previous runtime API key, or replaced the plaintext-but-permission-restricted Git credential store with a dedicated credential broker. The agent still has a general-purpose shell within its own account, and local shared resources and network access need continued review.
 
-```sh
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/readyz
-```
+I also have not established why the MCP app became available in Instant after earlier failures, or whether the same behavior is guaranteed across every workspace, plan, or conversation. The experiment demonstrates what worked in this environment; it is not a promise about usage limits or plan entitlements.
 
-Both returned HTTP 200 on my running setup. I also verified that the tunnel-client process was running. I did not restart it to reconstruct the setup from scratch.
+The point was never to build a way around a usage meter. I wanted to keep using a capable conversational model for ordinary development work when a dedicated coding allowance was exhausted. Giving it a terminal made that possible. Giving that terminal a separate identity made the experiment much more responsible.
 
-In ChatGPT, the app that ultimately worked was named `realmachine-tunnel`. Its shell, directory, and upload tools were visible in the conversation. The earlier local-personal plugin and the workspace tunnel app were not interchangeable in my tests. I cannot yet identify the precise registration or permission change that made the latter available in Instant.
-
-## Trying everything else
-
-First I tested outbound networking from ChatGPT's Python environment. DNS and direct TCP connectivity failed in my tests. That ruled out a straightforward network client from that environment.
-
-Web browsing was more promising. ChatGPT could retrieve pages from my GitHub Pages site at algoplay.com. But retrieving a static page isn't the same thing as communicating with a running process. I tried temporary Cloudflare tunnels, a custom subdomain, and HTTP endpoints that returned randomly generated UUIDs. I wanted to distinguish fresh requests from cached responses and see whether query parameters could carry a message.
-
-The tunnel tests failed, and I never established a reliable HTTP command channel. By then I was spending more time trying to connect the AI to my computer than working on the project I had originally opened Codex for.
-
-## Then MCP just worked
-
-In another Instant conversation, I explained the goal again. ChatGPT discovered the three tools on my MCP server and called the shell tool with `pwd`.
-
-This time it returned a real result:
-
-```json
-{
-  "ok": true,
-  "exit_code": 0,
-  "stdout": "/Users/josephgardner/git/crankreader\n",
-  "stderr": "",
-  "duration_ms": 49
-}
-```
-
-That's an excerpt of the actual response. The full response also included execution timestamps and the working directory.
-
-A second call ran `uname -sm`, `date -u`, `uuidgen`, and `git status --short --branch`. It identified my ARM64 Mac, generated a fresh UUID, and reported the state of my local Git repository. The reported command duration was 95 milliseconds, not including the time spent communicating with ChatGPT.
-
-I was still in Instant. My shared usage allowance was still exhausted. I hadn't set up a new SSH server or finished building an HTTP bridge.
-
-## The test you're reading
-
-I asked ChatGPT to write a blog post in `~/git/josephgardner.github.io`, the repository for this site.
-
-It inspected the repository, read an existing Jekyll post to understand the formatting, created a new Markdown file, and verified that Git saw it. When it went to write the file, ChatGPT showed me a permission dialog describing the proposed operation and asking whether I wanted to allow it.
-
-Then I asked it to rewrite the post to make it more interesting. It read the first draft and replaced it with this one.
-
-That's a more useful test than `pwd`. It demonstrates the basic development loop: inspect, understand, modify, verify, and iterate. The computer doing the work is my Mac, not a remote sandbox.
-
-## Verifying the connection in Instant
-
-After selecting the workspace app, I used this simple prompt:
-
-> Call the realmachine shell tool with command exactly `pwd`. Return the actual tool response, or report the error. Do not infer the result.
-
-The useful checks are actual tool execution, an exit code, fresh timestamps, and a subsequent independent command. Tool discovery alone is not sufficient. The file creation and rewrite described above are stronger end-to-end tests.
-
-I still don't know why the app started working in Instant or whether the result survives every new conversation. This is an observed working configuration, not a guarantee about plan entitlements. I haven't tested a persistent interactive shell either.
-
-One important security detail: `MCP_CWD` sets the starting directory, not a filesystem sandbox. This experiment deliberately accessed a second repository. Use a dedicated restricted account or OS-level isolation if you need a hard boundary, and review approval prompts before allowing writes or destructive commands.
-
-For now, I can keep working without copying commands or this blog post into my editor.
+For now, I can keep working. And I don't have to copy and paste every command into my editor.
