@@ -111,7 +111,7 @@ The dashboard is deliberately read-only. It is a status display, not an administ
 
 ## A real development workspace
 
-The agent has independent working copies of several selected GitHub repositories, including web, language-tooling, infrastructure, and application projects. I am deliberately not listing repository names, owners, or URLs here.
+The agent has independent working copies of several GitHub repositories spanning web development, language tooling, infrastructure, and applications.
 
 GitHub write access was verified with temporary branches in the selected repositories. Those branches were removed after the test. No project source files were changed as part of environment setup.
 
