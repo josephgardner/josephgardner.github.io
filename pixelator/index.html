@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#141416">
+<meta name="description" content="Turn your images into pixel art with a live comparison, custom palettes and cell painting.">
+<title>Pixelator — Pixel Art Studio</title>
+<link rel="stylesheet" href="./style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><div class="bar">
+<a class="brand" href="./"><img class="mark" src="./logo.webp" alt="">Pixelator</a>
+<div class="actions"><button id="theme" type="button" aria-label="Dark mode" aria-pressed="true" title="Toggle dark mode">☾</button><button id="open">↑ Import<span class="action-detail"> image</span></button><button id="download" class="primary">↓ Export<span class="action-detail"> PNG</span></button><input type="file" id="file" accept="image/*" hidden></div>
+</div></header>
+<main aria-label="Pixelator editor">
+<div class="workspace">
+<section class="preview" aria-label="Image preview">
+<div class="panelbar"><strong>Canvas</strong><div class="tabs" aria-label="Preview mode"><button data-view="compare" aria-pressed="true">Compare</button><button data-view="original" aria-pressed="false">Original</button><button data-view="pixelated" aria-pressed="false">Pixelated</button></div></div>
+<div class="stage" id="drop"><div id="frame">
+<canvas id="original" aria-label="Original image"></canvas><canvas id="result" aria-label="Pixelated image"></canvas><canvas id="grid" aria-hidden="true"></canvas>
+<span class="tag before">ORIGINAL</span><span class="tag after">PIXELATED</span><div id="divider" aria-hidden="true"><span>‹ ›</span></div>
+<input id="split" aria-label="Before and after split" type="range" min="0" max="100" value="48">
+</div></div>
+<div class="status"><span id="filename"></span><span id="dimensions"></span></div>
+</section>
+<button id="settingsToggle" aria-controls="settings" aria-expanded="false">Adjustments <span aria-hidden="true">+</span></button>
+<aside id="settings" class="settings" aria-label="Editing controls">
+<div class="panelbar"><strong>Adjustments</strong><button class="quiet" id="reset">Reset</button></div>
+<section><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
+<section><h2>Color</h2><label class="mode">Color mode<select id="mode"><option value="original">Original colors</option><option value="palette">Custom palette</option><option value="tint">Base color</option></select></label>
+<div id="paletteBox" hidden><div id="palette"></div><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Equal distribution <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"></label></div>
+<label id="tintBox" class="check" hidden>Base color <input id="tint" type="color" value="#e7a879"></label>
+<div class="effects"><button id="mono" aria-pressed="false">Grayscale</button><button id="invert" aria-pressed="false">Invert</button></div></section>
+<section><h2>Paint cells</h2><div class="paint"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas. Shift-click to sample a color.</p></section>
+</aside>
+</div>
+<footer><span>Drop or paste an image to get started.</span><button class="quiet" id="demo">Load sample ↗</button></footer>
+<p id="notice" role="status"></p>
+</main>
+</body></html>
