@@ -29,6 +29,9 @@ function sample(cols, rows) {
 }
 
 function paletteColors(colors) {
+  const balancing = $('balance').checked;
+  const mix = balancing ? Number($('mix').value)/100 : 0;
+  if (balancing && mix === 0) return colors;
   const entries = palette.map(rgb);
   const counts = entries.map(() => 0);
   const ranked = colors.map(color => {
@@ -36,7 +39,6 @@ function paletteColors(colors) {
     counts[options[0].index]++;
     return options;
   });
-  const mix = $('balance').checked ? Number($('mix').value)/100 : 0;
   if (!mix) return ranked.map(options => entries[options[0].index]);
   const targets = counts.map(count => count*(1-mix) + colors.length/entries.length*mix);
   const quotas = targets.map(Math.floor);

@@ -95,3 +95,5 @@ main{margin-block:0;align-self:stretch}
 [data-theme=light] button[aria-pressed=true]{background:#f5dfc8;border-color:#c18c61;color:#613b20}
 [data-theme=light] .stage{background-color:#e9e4df;background-image:radial-gradient(#c6bcb3 1px,transparent 1px)}
 @media(max-width:350px){.brand{font-size:15px;gap:5px}.bar{gap:5px}.bar .actions button{font-size:12px;padding-inline:5px}}
+.range-labels{display:flex;justify-content:space-between;gap:8px;font-size:11px}
+#mixValue{float:right}
