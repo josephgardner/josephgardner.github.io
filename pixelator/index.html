@@ -71,7 +71,23 @@
 </button>
 <aside id="settings" class="settings" aria-label="Editing controls">
 <div class="panelbar"><strong>Adjustments</strong><div class="history-tools"><button id="undo" title="Undo (⌘Z / Ctrl+Z)" disabled>Undo</button><button id="redo" title="Redo (⌘⇧Z / Ctrl+Shift+Z)" disabled>Redo</button><button class="quiet" id="reset">Reset</button></div></div>
-<section class="grid-size"><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
+<section class="grid-size">
+  <div class="grid-heading">
+    <h2>Grid size</h2>
+    <label class="check square-option"><input id="squarePixels" type="checkbox" checked> Square pixels</label>
+    <label class="check"><input id="showGrid" type="checkbox"> Show grid</label>
+  </div>
+  <div class="grid-axis">
+    <label for="cols">Columns</label>
+    <input id="colsRange" aria-label="Columns" type="range" min="1" max="160" value="48">
+    <input id="cols" type="number" inputmode="numeric" min="1" max="160" value="48">
+  </div>
+  <fieldset class="grid-axis" id="manualRows" disabled title="Uncheck Square pixels to edit Rows">
+    <label for="rows">Rows <small>Auto</small></label>
+    <input id="rowsRange" aria-label="Rows" type="range" min="1" max="160" value="32">
+    <input id="rows" type="number" inputmode="numeric" min="1" max="160" value="32">
+  </fieldset>
+</section>
 <section id="animation" hidden><div class="frame-heading"><h2>Frames <span id="selectionCount"></span></h2>
 <button id="selectAll">Select all</button></div><div id="frames" title="↑ ↓ Select frame · Shift + ↑ ↓ Add to selection"></div>
 <div class="frame-tools">

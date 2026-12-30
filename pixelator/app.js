@@ -35,7 +35,7 @@ function updateHistory() {
 function snapshot(scope) {
   const states=scope.frames.map(frame=>{
     const {cols,rows,params,editedPalette,requestedPaletteSize,choice,delay,edits}=frame;
-    const state={cols,rows,params,editedPalette,requestedPaletteSize,choice,delay};
+    const state={cols,rows,square:frame.square,params,editedPalette,requestedPaletteSize,choice,delay};
     if(scope.paint) state.edits=new Map(edits);
     return [frame,state];
   });
@@ -195,22 +195,23 @@ function controlState() {
 
 // Only editor events write manual settings. Diff against the values displayed
 // by the UI so unrelated automated controls can never leak into the base.
-function commitControls(reset=false) {
+function commitControls(reset=false, resizeGrid=false, toggleSquare=false) {
   if(!source) return;
   const next=controlState();
   const prev=displayed;
   const params=Object.fromEntries(Object.entries(next.params).filter(([key,value])=>
     key!=='palette' && (reset || prev.params[key]!==value)));
-  const resizeCols=reset || next.cols!==prev.cols;
-  const resizeRows=reset || next.rows!==prev.rows;
+  const resizeCols=reset || resizeGrid || next.cols!==prev.cols;
+  const resizeRows=reset || resizeGrid || next.rows!==prev.rows;
   const colors=reset || prev.choice!==next.choice || prev.requestedPaletteSize!==next.requestedPaletteSize ||
     prev.editedPalette!==next.editedPalette || params.mode==='palette';
-  if(!Object.keys(params).length && !resizeCols && !resizeRows && !colors) return;
+  if(!toggleSquare && !Object.keys(params).length && !resizeCols && !resizeRows && !colors) return;
   remember({paint:reset,continuous:true});
   const driven=$('manualView').checked?{}:patches.get(selectedFrame)??{};
   if(!('mode' in driven) && ('tint' in params || 'balance' in params || 'mix' in params || colors)) params.mode=next.params.mode;
   if(!('shape' in driven) && Object.keys(shapeById(next.params.shape).parameters).some(k=>k in params)) params.shape=next.params.shape;
   for(const frame of animation?targets():[still]) {
+    if(reset || resizeCols || resizeRows || toggleSquare) frame.square=reset || squarePixels.checked;
     if(resizeCols) frame.cols=next.cols;
     if(resizeRows) frame.rows=next.rows;
     if(reset) frame.edits.clear();
@@ -239,10 +240,66 @@ function commitControls(reset=false) {
   render();
 }
 
+const squarePixels=$('squarePixels');
+function squareRows(cols) {
+  return Math.max(1,Math.min(160,source.height,Math.round(cols*source.height/source.width)));
+}
+
+function columnLimit() {
+  // Very tall photos can hit the row limit before the column limit.
+  return Math.max(1,Math.min(160,source.width,Math.round(160*source.width/source.height)));
+}
+
+function syncGridControls(cols,rows,square) {
+  // Automation owns its axes. Never recalculate a driven frame just to display it.
+  squarePixels.disabled=$('cols').disabled || $('rows').disabled;
+  squarePixels.checked=!squarePixels.disabled && square && rows===squareRows(cols);
+  // Disable the group so automation can independently own the input's disabled state.
+  $('manualRows').disabled=squarePixels.checked;
+  $('manualRows').title=squarePixels.checked?'Uncheck Square pixels to edit Rows':'';
+  for(const [axis,value] of Object.entries({cols,rows})) {
+    const field=$(axis), range=$(axis+'Range');
+    const limit=axis==='rows'?Math.min(160,source.height):
+      squarePixels.checked?columnLimit():Math.min(160,source.width);
+    range.max=field.max=limit;
+    range.value=value;
+    range.disabled=field.disabled;
+  }
+}
+
+function changeGrid(axis,value) {
+  if(!source) return;
+  const count=Math.max(1,Math.min(Number($(axis).max),Math.floor(value)));
+  if($(axis).valueAsNumber!==count) $(axis).value=count;
+  if(squarePixels.checked) $('rows').value=squareRows(count);
+  commitControls(false,squarePixels.checked);
+}
+
+squarePixels.onchange=()=>{
+  if(!source) return;
+  if(squarePixels.checked) {
+    $('cols').value=Math.min(size('cols'),columnLimit());
+    $('rows').value=squareRows(size('cols'));
+  }
+  commitControls(false,squarePixels.checked,true);
+};
+
+for(const axis of ['cols','rows']) {
+  const field=$(axis), range=$(axis+'Range');
+  range.oninput=()=>changeGrid(axis,range.valueAsNumber);
+  field.oninput=()=>{
+    if(field.valueAsNumber>=1) changeGrid(axis,field.valueAsNumber);
+  };
+  field.onchange=()=>{
+    if(!field.valueAsNumber || field.valueAsNumber<1) changeGrid(axis,1);
+  };
+}
+
 function render() {
   stopPreview();
   if(!source) return;
-  const {cols,rows,params}=editorFrame();
+  const {cols,rows,params,square}=editorFrame();
+  syncGridControls(cols,rows,square);
   const key=`${cols}×${rows}`;
   if(sampleKey!==key) {
     sampleKey=key;
@@ -311,13 +368,13 @@ function load(image, name, initialView = 'compare', gif) {
   $('filename').textContent = name;
   sampleKey = undefined;
   engine.clear();
-  $('cols').value = Math.min(48,image.width);
-  $('rows').value = Math.max(1,Math.min(160,image.height,Math.round(Number($('cols').value)*image.height/image.width)));
+  $('cols').value = Math.min(48,columnLimit());
+  $('rows').value = squareRows(size('cols'));
   press('paint',false);
   setView(initialView);
   if ($('mode').value === 'palette') selectPalette();
   displayed=controlState();
-  Object.assign(selectedFrame??still,displayed,{edits});
+  Object.assign(selectedFrame??still,displayed,{edits,square:true});
   render();
   if (gif) {
     for (const frame of gif.frames.slice(1)) {
@@ -327,7 +384,7 @@ function load(image, name, initialView = 'compare', gif) {
         colors = extractPalette(samplePalettePixels(frame.image), requestedPaletteSize);
         if (!colors.length) colors = ['#ffffff'];
       }
-      Object.assign(frame, {cols,rows,params:{...params,palette:colors},choice,editedPalette,requestedPaletteSize});
+      Object.assign(frame, {cols,rows,square:true,params:{...params,palette:colors},choice,editedPalette,requestedPaletteSize});
       queueThumbnail(frame);
     }
   }
@@ -686,10 +743,6 @@ effectPalette.onclick = () => {
   settings();
   mode.focus();
 };
-for (const id of ['cols','rows']) {
-  $(id).addEventListener('input', () => { if ($(id).valueAsNumber >= 1) commitControls(); });
-  $(id).addEventListener('change', () => { $(id).value = size(id); commitControls(); });
-}
 for (const id of ['mono','invert']) $(id).onclick = () => { press(id,!active(id)); commitControls(); };
 function updatePalettePreview() {
   if (view === 'original') setView('pixelated');
@@ -866,8 +919,8 @@ $('reset').onclick = () => {
   editedPaletteOption.hidden = editedPaletteOption.disabled = true;
   split(48);
   sampleKey = undefined;
-  $('cols').value = Math.min(48,source.width);
-  $('rows').value = Math.max(1,Math.min(160,Math.round(size('cols')*source.height/source.width)));
+  $('cols').value = Math.min(48,columnLimit());
+  $('rows').value = squareRows(size('cols'));
   selectPalette();
   settings(true);
   announce('');
@@ -979,7 +1032,7 @@ $('frameFiles').onchange = async event => {
       remember({order:true});
       for (const frame of frames) {
         const {cols,rows,params,choice,editedPalette,requestedPaletteSize}=selectedFrame;
-        Object.assign(frame,{cols,rows,params:{...params},choice,editedPalette,requestedPaletteSize});
+        Object.assign(frame,{cols,rows,square:selectedFrame.square,params:{...params},choice,editedPalette,requestedPaletteSize});
         if (choice==='image') extractForFrame(frame);
         existing.frames.push(frame);
       }
@@ -999,7 +1052,7 @@ $('duplicateFrame').onclick = () => {
   try { checkCapacity(source.width,source.height,frames.length+1); }
   catch(error) { return announce(error.message); }
   const {image,cols,rows,params,delay,choice,editedPalette,requestedPaletteSize}=selectedFrame;
-  const copy={image,cols,rows,params:{...params},delay,choice,editedPalette,requestedPaletteSize,
+  const copy={image,cols,rows,square:selectedFrame.square,params:{...params},delay,choice,editedPalette,requestedPaletteSize,
     edits:new Map(edits)};
   remember({order:true});
   frames.splice(frames.indexOf(selectedFrame)+1,0,copy);
