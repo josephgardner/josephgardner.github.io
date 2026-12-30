@@ -9,7 +9,18 @@ export function preciseColor(input, onChange) {
   field.autocomplete = 'off';
   field.autocapitalize = 'off';
   field.spellcheck = false;
+  const lucky = document.createElement('button');
+  lucky.type = 'button';
+  lucky.className = 'lucky';
+  lucky.textContent = 'Lucky';
+  lucky.title = "I'm feeling lucky";
+  lucky.setAttribute('aria-label', lucky.title);
+  lucky.onclick = () => {
+    input.value = '#' + Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
+    input.dispatchEvent(new Event('input', {bubbles: true}));
+  };
   input.after(field);
+  field.after(lucky);
   const sync = () => { field.value = input.value; field.removeAttribute('aria-invalid'); };
   input.addEventListener('input', () => { sync(); onChange(); });
   field.addEventListener('input', () => {

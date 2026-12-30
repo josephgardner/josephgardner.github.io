@@ -28,12 +28,13 @@ export function mountShapeControls(container,onChange) {
   select.addEventListener('change',()=>{updateShape();onChange();});
   updateShape();
 }
-export function resetParameters() {
-  $('shape').value=shapes[0].id;
+export function resetParameters(values = {}) {
+  $('shape').value=values.shape ?? shapes[0].id;
   for(const [id,p] of Object.entries(descriptors)) {
-    if(p.type==='checkbox') $(id).checked=p.default;
-    else if(p.type==='toggle') $(id).setAttribute('aria-pressed',p.default);
-    else $(id).value=p.default;
+    const value = values[id] ?? p.default;
+    if(p.type==='checkbox') $(id).checked=value;
+    else if(p.type==='toggle') $(id).setAttribute('aria-pressed',value);
+    else $(id).value=value;
   }
   updateShape();
 }

@@ -15,6 +15,17 @@ export function sampleImage(source, cols, rows) {
   return makeGrid(cols,rows,rgb);
 }
 
+export function samplePalettePixels(source) {
+  const scale = Math.min(1, 96 / Math.max(source.width, source.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return context.getImageData(0, 0, canvas.width, canvas.height).data;
+}
+
 export function cellRect(index, cols, rows, width, height) {
   const x=index%cols, y=Math.floor(index/cols);
   const left=Math.floor(x*width/cols), top=Math.floor(y*height/rows);

@@ -114,3 +114,69 @@ main{margin-block:0;align-self:stretch}
 .feature-control{display:block;margin-top:10px}.feature-control input{display:block;width:100%}.feature-control output{float:right}#svgDownload{margin-top:8px}
 #effectHint:empty{margin:0}
 #effectPalette{padding-left:0;text-decoration:underline}
+.palette-options{margin-top:10px}
+#paletteCountField{flex:0 0 70px}
+#paletteExtractionNote:empty{margin:0}
+
+.settings section {padding:10px 14px}
+.settings h2 {margin-bottom:7px}
+.color-editor {margin-block:3px;gap:5px}
+#palette {gap:4px}
+#palette .color-editor {margin:0}
+.color-editor .color-value {flex:1;padding:6px}
+.color-editor .lucky {
+  position:relative;
+  padding:6px 2px;
+  border:0;
+  background:transparent;
+  color:var(--muted);
+  font-size:12px;
+}
+.lucky::before,.lucky::after {content:"✦";display:inline-block;margin:0 2px;color:var(--accent)}
+.settings .color-editor .lucky:is(:hover,:focus-visible) {
+  background:linear-gradient(105deg,var(--ink) 35%,#ee9247 46%,#fff 50%,#ee9247 54%,var(--ink) 65%) 0 0/250% 100%;
+  background-clip:text;
+  color:transparent;
+  animation:shine 1.4s linear infinite;
+}
+.lucky:is(:hover,:focus-visible)::before,.lucky:is(:hover,:focus-visible)::after {
+  animation:twinkle .7s ease-in-out infinite alternate;
+}
+.lucky:is(:hover,:focus-visible)::after {animation-delay:-.7s}
+@keyframes shine {to {background-position:170% 0}}
+@keyframes twinkle {from {transform:scale(.65)} to {transform:scale(1.35) rotate(90deg);text-shadow:0 0 7px var(--accent)}}
+@media (prefers-reduced-motion:reduce) {
+  .lucky,.lucky::before,.lucky::after {animation:none!important}
+}
+#frames {display:grid;gap:4px;max-height:124px;overflow:auto}
+#frames button {display:flex;align-items:center;flex:1;gap:8px;font-size:12px;padding:3px 7px}
+#frames canvas {position:static;width:34px;height:28px;object-fit:contain;background:var(--bg)}
+#frames small {margin-left:auto;font-weight:400}
+
+.frame-heading,#frames > div {display:flex;align-items:center;gap:6px}
+.frame-heading {justify-content:space-between;margin-bottom:6px}
+.frame-heading h2 {margin:0}
+#selectionCount {font-size:12px;color:var(--muted);font-weight:400}
+#selectAll {font-size:12px;padding:4px 8px}
+#frames input {accent-color:var(--accent);width:16px;height:16px;cursor:pointer}
+#frames > div:has(:checked) button {border-color:var(--accent)}
+.color-editor .lucky:is(:hover,:focus-visible) {background-color:transparent}
+.color-editor:has(.lucky:is(:hover,:focus-visible)) {position:relative}
+.color-editor:has(.lucky:is(:hover,:focus-visible))::after {
+  content:"I'm feeling lucky";
+  position:absolute;right:0;bottom:100%;z-index:2;
+  padding:4px 8px;border-radius:5px;background:var(--ink);color:var(--bg);
+  font-size:12px;pointer-events:none;
+}
+
+#gifPreview {z-index:2}
+#playback {display:flex;align-items:center;gap:6px;white-space:nowrap}
+#playback button {padding:5px 9px;font-size:12px}
+#playPosition {font-variant-numeric:tabular-nums}
+.status:has(#stopGif:not([hidden])) #dimensions {display:none}
+@media(max-width:680px) {
+  .status:has(#playback:not([hidden])) {flex-wrap:wrap;justify-content:center}
+  .status:has(#playback:not([hidden])) #filename {display:none}
+  #playback {gap:3px}
+  #playback button {padding:6px}
+}
