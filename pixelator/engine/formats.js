@@ -6,7 +6,7 @@
  * @typedef {{color:string,loops:number[][][]}} Region
  * @typedef {{cols:number,rows:number,regions:Region[],degree:Uint8Array}} RegionMap
  * @typedef {{color:string,d:string}} VectorShape
- * @typedef {{cols:number,rows:number,shapes:VectorShape[]}} VectorScene
+ * @typedef {{cols:number,rows:number,shapes:VectorShape[],stroke?:{color:string,width:number}}} VectorScene
  * Paths are in grid units, closed, with even-odd fill.
  */
 export function makeGrid(cols,rows,rgb) {

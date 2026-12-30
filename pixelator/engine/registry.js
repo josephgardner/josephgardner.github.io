@@ -25,7 +25,12 @@ export const shapes=[
   {id:'random-sizes',label:'Random Sizes',output:'vector',prepare:grid=>grid,process:randomSizes,
    parameters:{
      sizeVariation:{label:'Variation',type:'range',min:0,max:100,default:70,unit:'%'},
-     sizeSeed:{label:'Seed',type:'range',min:1,max:100,default:1}
+     sizeSeed:{label:'Seed',type:'range',min:1,max:100,default:1},
+     size3D:{label:'3D',type:'checkbox',default:false},
+     sizeBorder:{label:'Border',type:'checkbox',default:false},
+     sizeBorderColor:{label:'Border color',type:'color',default:'#241925',when:'sizeBorder'},
+     sizeDirection:{label:'Direction',type:'select',options:{radial:'Radial',random:'Random',upperLeft:'Upper left'},default:'radial',when:'size3D'},
+     sizeDepth:{label:'Depth',type:'range',min:0,max:100,default:50,unit:'%',when:'size3D'}
    }}
 ];
 export const shapeById=id=>shapes.find(shape=>shape.id===id)||shapes[0];

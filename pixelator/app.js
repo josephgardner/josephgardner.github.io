@@ -1,3 +1,7 @@
+import {mountAutomation} from './ui/automation.js';
+import {mountLibrary} from './ui/palettes.js';
+import {importStills,checkCapacity} from './renderers/frame-import.js';
+import {shapeById} from './engine/registry.js';
 import { decodeGif, encodeGif } from './renderers/gif.js';
 import { hex } from './modules/color.js';
 import { extractPalette, MAX_PALETTE_COLORS, PALETTE_PRESETS } from './modules/palette.js';
@@ -87,6 +91,7 @@ function render(resetGroup = false) {
       cols, rows, params: {...params,palette}, editedPalette, requestedPaletteSize,
       choice: paletteSource.value
     });
+    previewCache.delete(selectedFrame);
     updateThumbnail(selectedFrame,result);
   }
   usedColors=currentOutput.usedColors;
@@ -110,6 +115,7 @@ function load(image, name, initialView = 'compare', gif) {
   $('playback').hidden = !gif || gif.frames.length < 2;
   selection.clear();
   pendingThumbnails.clear();
+  previewCache.clear();
   animation = gif;
   selectedFrame = gif?.frames[0];
   edits = selectedFrame?.edits ?? new Map();
@@ -149,6 +155,7 @@ function load(image, name, initialView = 'compare', gif) {
         if (!colors.length) colors = ['#ffffff'];
       }
       Object.assign(frame, {cols,rows,params:{...params,palette:colors},choice,editedPalette,requestedPaletteSize});
+      queueThumbnail(frame);
     }
   }
 }
@@ -160,77 +167,89 @@ function updateThumbnail(frame, image) {
 
 const preview = $('gifPreview');
 const previewEngine = createEngine(sampleImage);
-let playbackTimer;
+const previewCache = new Map();
+let playbackTimer,prepareTimer;
 let previewIndex = 0;
 
+function position(index) {
+  $('playPosition').textContent = animation ? (index+1)+' / '+animation.frames.length : '';
+}
+
 function stopPreview() {
-  if (preview.hidden) return;
+  clearTimeout(prepareTimer);
   clearTimeout(playbackTimer);
   playbackTimer = undefined;
   preview.hidden = true;
-  preview.width = preview.height = 0;
-  previewEngine.clear();
-  $('playGif').textContent = '▶ Play GIF';
-  $('stopGif').hidden = true;
-  $('playPosition').textContent = '';
+  $('playGif').textContent = '▶ Play';
+  if (animation) position(animation.frames.indexOf(selectedFrame));
 }
 
-function showPreviewFrame() {
-  const {frames} = animation;
-  const frame = frames[previewIndex];
-  const output = previewEngine.run({...frame, source:frame.image});
-  drawOutput(preview,output);
-  $('playPosition').textContent = (previewIndex + 1) + ' / ' + frames.length;
-  return frame;
+// Bound the preview cache to 16 million pixels. Export still uses full resolution.
+function renderFrame(frame) {
+  if (previewCache.has(frame)) return previewCache.get(frame);
+  previewEngine.clear();
+  const output = previewEngine.run({...frame,source:frame.image});
+  const canvas = document.createElement('canvas');
+  const scale = Math.min(1, 1024 / Math.max(frame.image.width,frame.image.height),
+    Math.sqrt(16000000 / (animation.frames.length*frame.image.width*frame.image.height)));
+  canvas.width = Math.max(1,Math.floor(frame.image.width*scale));
+  canvas.height = Math.max(1,Math.floor(frame.image.height*scale));
+  drawOutput(canvas,output);
+  const limit = Math.floor(16000000/(canvas.width*canvas.height));
+  while (previewCache.size >= limit) previewCache.delete(previewCache.keys().next().value);
+  previewCache.set(frame,canvas);
+  return canvas;
 }
 
 function playFrame() {
-  const start = performance.now();
-  const frame = showPreviewFrame();
-  const {frames} = animation;
-  // Browsers typically display zero and one-centisecond GIF delays for 100 ms.
+  const frame = animation.frames[previewIndex];
+  const rendered = renderFrame(frame);
+  if (pendingThumbnails.delete(frame)) updateThumbnail(frame,rendered);
+  if (preview.width !== rendered.width || preview.height !== rendered.height) {
+    preview.width = rendered.width;
+    preview.height = rendered.height;
+  }
+  preview.getContext('2d').drawImage(rendered,0,0);
+  position(previewIndex);
   const delay = frame.delay < 20 ? 100 : frame.delay;
+  // Compute the next image during this frame's delay instead of after it.
+  const next = animation.frames[(previewIndex + 1) % animation.frames.length];
+  if (!previewCache.has(next)) prepareTimer = setTimeout(()=>renderFrame(next),0);
   playbackTimer = setTimeout(() => {
-    previewIndex = (previewIndex + 1) % frames.length;
+    previewIndex = (previewIndex + 1) % animation.frames.length;
     playFrame();
-  }, Math.max(0,delay - (performance.now() - start)));
+  }, delay);
 }
 
-function pausePreview() {
-  clearTimeout(playbackTimer);
-  playbackTimer = undefined;
-  $('playGif').textContent = '▶ Resume';
-}
-
-function openPreview(index) {
-  if (!preview.hidden) return;
-  previewIndex = index;
-  preview.width = result.width;
-  preview.height = result.height;
-  preview.hidden = false;
-  $('stopGif').hidden = false;
-}
-
-function stepFrame(direction) {
+function goTo(index) {
   const {frames} = animation;
-  openPreview(frames.indexOf(selectedFrame));
-  pausePreview();
-  previewIndex = (previewIndex + direction + frames.length) % frames.length;
-  showPreviewFrame();
+  const frame = frames[(index+frames.length)%frames.length];
+  stopPreview();
+  if (selection.size && !selection.has(frame)) {
+    selection.clear();
+    selection.add(frame);
+  }
+  selectFrame(frame);
+  syncSelection();
+  frame.button.scrollIntoView({block:'nearest'});
 }
-
+function stepFrame(direction) {
+  goTo((preview.hidden ? animation.frames.indexOf(selectedFrame) : previewIndex)+direction);
+}
+$('firstFrame').onclick = () => goTo(0);
+$('lastFrame').onclick = () => goTo(-1);
 $('prevFrame').onclick = () => stepFrame(-1);
 $('nextFrame').onclick = () => stepFrame(1);
 $('playGif').onclick = () => {
-  if (playbackTimer !== undefined) return pausePreview();
-  openPreview(0);
+  if (!preview.hidden) return goTo(previewIndex);
+  previewIndex = animation.frames.indexOf(selectedFrame);
+  preview.hidden = false;
   $('playGif').textContent = 'Ⅱ Pause';
   playFrame();
 };
-$('stopGif').onclick = stopPreview;
 document.addEventListener('keydown', event => {
   if (event.key === 'Escape') return stopPreview();
-  if (!animation || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || stroke) return;
+  if (!animation || document.querySelector("dialog[open]") || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || stroke) return;
   if (event.target.isContentEditable || event.target.matches('select, textarea, input:not([type=checkbox])')) return;
   const {frames} = animation;
   if (frames.length < 2) return;
@@ -253,18 +272,21 @@ document.addEventListener('keydown', event => {
 });
 
 const pendingThumbnails = new Set();
-const thumbnailEngine = createEngine(sampleImage);
+
 function queueThumbnail(frame) {
+  previewCache.delete(frame);
   if (!pendingThumbnails.size) requestAnimationFrame(refreshThumbnails);
   pendingThumbnails.add(frame);
 }
 function refreshThumbnails() {
+  if (!preview.hidden && pendingThumbnails.size) {
+    setTimeout(refreshThumbnails,100);
+    return;
+  }
   const start = performance.now();
   for (const frame of pendingThumbnails) {
     pendingThumbnails.delete(frame);
-    thumbnailEngine.clear();
-    const output = thumbnailEngine.run({...frame,source:frame.image});
-    drawOutput(frame.thumbnail,output);
+    updateThumbnail(frame,renderFrame(frame));
     if (performance.now() - start > 12) break;
   }
   if (pendingThumbnails.size) requestAnimationFrame(refreshThumbnails);
@@ -275,7 +297,7 @@ function applyGroupSettings(cols,rows,params,reset) {
   const changed = Object.entries(params).filter(([key,value]) => reset || prev.params[key] !== value);
   const patch = Object.fromEntries(changed);
   if ('tint' in patch || 'balance' in patch || 'mix' in patch) patch.mode = params.mode;
-  if ('flow' in patch || 'smoothing' in patch || 'sizeVariation' in patch || 'sizeSeed' in patch) patch.shape = params.shape;
+  if (Object.keys(shapeById(params.shape).parameters).some(key=>key in patch)) patch.shape = params.shape;
   const updatePalette = reset || paletteSource.value !== prev.choice ||
     requestedPaletteSize !== prev.requestedPaletteSize || editedPalette !== prev.editedPalette ||
     (params.mode === 'palette' && patch.mode === 'palette');
@@ -297,8 +319,7 @@ function applyGroupSettings(cols,rows,params,reset) {
       frame.editedPalette = editedPalette;
       frame.params.palette = palette;
       if (frame.choice === 'image') {
-        const colors = extractPalette(samplePalettePixels(frame.image),requestedPaletteSize);
-        frame.params.palette = colors.length ? colors : ['#ffffff'];
+        extractForFrame(frame);
       }
     }
     queueThumbnail(frame);
@@ -309,13 +330,18 @@ function syncSelection() {
   stopPreview();
   for (const frame of animation.frames) frame.checkbox.checked = selection.has(frame);
   $('selectionCount').textContent = selection.size + ' / ' + animation.frames.length;
-  $('selectAll').textContent = selection.size === animation.frames.length ? 'Only this frame' : 'Select all';
-  $('selectAll').hidden = animation.frames.length === 1;
+  $('selectAll').textContent = selection.size === animation.frames.length ? 'Deselect all' : 'Select all';
+  const index = animation.frames.indexOf(selectedFrame);
+  $('moveUp').disabled = index===0;
+  $('moveDown').disabled = index===animation.frames.length-1;
+  $('deleteFrames').disabled = targets().length===animation.frames.length;
+  $('delay').value = selectedFrame.delay;
+  $('playback').hidden = animation.frames.length<2;
+  position(index);
 }
 $('selectAll').onclick = () => {
   if (selection.size === animation.frames.length) {
     selection.clear();
-    selection.add(selectedFrame);
   } else {
     for (const frame of animation.frames) selection.add(frame);
   }
@@ -324,6 +350,12 @@ $('selectAll').onclick = () => {
 
 function mountFrames(gif) {
   gif.frames.forEach((frame,index) => {
+    if (frame.button) {
+      frame.button.childNodes[1].textContent='Frame '+(index+1);
+      frame.checkbox.setAttribute('aria-label','Select frame '+(index+1));
+      $('frames').append(frame.button.parentElement);
+      return;
+    }
     const button = document.createElement('button');
     const thumbnail = document.createElement('canvas');
     const scale = Math.min(96/frame.image.width,72/frame.image.height);
@@ -335,7 +367,7 @@ function mountFrames(gif) {
     const timing = document.createElement('small');
     timing.textContent = frame.delay + ' ms';
     button.append(thumbnail, 'Frame ' + (index+1), timing);
-    button.setAttribute('aria-pressed',index === 0);
+    button.setAttribute('aria-pressed',frame===selectedFrame);
     const row = document.createElement('div');
     const checkbox = document.createElement('input');
     frame.checkbox = checkbox;
@@ -343,8 +375,8 @@ function mountFrames(gif) {
     checkbox.setAttribute('aria-label','Select frame ' + (index+1));
     checkbox.onchange = () => {
       if (checkbox.checked) selection.add(frame);
-      else if (selection.size > 1) selection.delete(frame);
-      if (!selection.has(selectedFrame)) selectFrame(selection.values().next().value);
+      else selection.delete(frame);
+      if (selection.size && !selection.has(selectedFrame)) selectFrame(selection.values().next().value);
       syncSelection();
     };
     button.onclick = () => {
@@ -358,8 +390,9 @@ function mountFrames(gif) {
   });
 }
 
-function selectFrame(frame) {
-  if (frame === selectedFrame) return;
+function selectFrame(frame,force=false) {
+  if (frame === selectedFrame && !force) return;
+  editRevision++;
   selectedFrame.button.setAttribute('aria-pressed',false);
   selectedFrame = frame;
   frame.button.setAttribute('aria-pressed',true);
@@ -475,6 +508,7 @@ function paletteUI() {
       colors[i] = input.value;
       useEditedPalette(colors, {rebuild: false});
     });
+    item.querySelector('.lucky').onclick=()=>randomizePalette(i);
     item.addEventListener('focusout', () => setTimeout(updateUsedColors, 0));
     return item;
   }));
@@ -589,8 +623,8 @@ result.onlostpointercapture = () => {
 };
 $('undo').onclick = () => {
   editRevision++;
-  const targets = animation ? selection : [{history,edits}];
-  for (const frame of targets) {
+  const undoFrames = animation ? targets() : [{history,edits}];
+  for (const frame of undoFrames) {
     for (const [index,color] of frame.history.pop() ?? []) {
       if (color === undefined) frame.edits.delete(index);
       else frame.edits.set(index,color);
@@ -663,7 +697,7 @@ $('download').onclick = async () => {
   try {
     const exporter = createEngine(sampleImage);
     const blob = await encodeGif({frames:snapshot,repeat:animation.repeat}, (canvas,frame) => {
-      drawOutput(canvas,exporter.run({...frame,source:frame.image,editRevision:0}));
+      drawOutput(canvas,exporter.run({...frame,source:frame.image,editRevision:frame.edits}));
     });
     save(blob,'gif');
     announce('');
@@ -768,3 +802,167 @@ $('theme').onclick = () => {
   setTheme(theme);
   try { localStorage.setItem('pixelator-theme', theme); } catch {}
 };
+
+// Frame order, rather than checkbox click order, determines automation order.
+// With no group checked the current frame remains individually editable.
+function targets() {
+  return selection.size ? animation.frames.filter(f=>selection.has(f)) : [selectedFrame];
+}
+
+function rebuildFrames(current) {
+  stopPreview();
+  previewCache.clear();
+  selection.clear();
+  selection.add(current);
+  $('frames').replaceChildren();
+  mountFrames(animation);
+  selectFrame(current,true);
+  syncSelection();
+  current.button.scrollIntoView({block:'nearest'});
+}
+
+function pickFrames(append) {
+  stopPreview();
+  $('frameFiles').dataset.append = String(append);
+  $('frameFiles').click();
+}
+$('createGif').onclick = () => pickFrames(false);
+$('addFrames').onclick = () => pickFrames(true);
+$('frameFiles').onchange = async event => {
+  const input=event.target, files=[...input.files];
+  input.value='';
+  if (!files.length) return;
+  const sequence=++importSequence;
+  const existing=input.dataset.append==='true' ? animation : null;
+  announce('Loading images…');
+  try {
+    const frames=await importStills(files,existing);
+    if (sequence!==importSequence) return;
+    if (existing) {
+      checkCapacity(source.width,source.height,existing.frames.length+frames.length);
+      for (const frame of frames) {
+        const {cols,rows,params,choice,editedPalette,requestedPaletteSize}=selectedFrame;
+        Object.assign(frame,{cols,rows,params:{...params},choice,editedPalette,requestedPaletteSize});
+        if (choice==='image') extractForFrame(frame);
+        existing.frames.push(frame);
+      }
+      rebuildFrames(frames[0]);
+      frames.slice(1).forEach(queueThumbnail);
+    } else {
+      load(frames[0].image,'Animation.gif','pixelated',{frames,repeat:0});
+    }
+    announce('');
+  } catch(error) {
+    if(sequence===importSequence) announce(error instanceof RangeError ? error.message : 'Could not open those images.');
+  }
+};
+
+$('duplicateFrame').onclick = () => {
+  const {frames}=animation;
+  try { checkCapacity(source.width,source.height,frames.length+1); }
+  catch(error) { return announce(error.message); }
+  const {image,cols,rows,params,delay,choice,editedPalette,requestedPaletteSize}=selectedFrame;
+  const copy={image,cols,rows,params:{...params},delay,choice,editedPalette,requestedPaletteSize,
+    edits:new Map(edits),history:[]};
+  frames.splice(frames.indexOf(selectedFrame)+1,0,copy);
+  rebuildFrames(copy);
+};
+function moveFrame(step) {
+  const frames=animation.frames,index=frames.indexOf(selectedFrame);
+  frames.splice(index,1);
+  frames.splice(index+step,0,selectedFrame);
+  rebuildFrames(selectedFrame);
+}
+$('moveUp').onclick=()=>moveFrame(-1);
+$('moveDown').onclick=()=>moveFrame(1);
+$('deleteFrames').onclick=()=>{
+  const removed=new Set(targets());
+  if (removed.size>=animation.frames.length || !confirm('Delete '+removed.size+' frame(s)?')) return;
+  const index=animation.frames.indexOf(selectedFrame);
+  animation.frames=animation.frames.filter(f=>!removed.has(f));
+  for(const frame of removed) pendingThumbnails.delete(frame);
+  rebuildFrames(animation.frames[Math.min(index,animation.frames.length-1)]);
+};
+function setDelay(frame,value) {
+  frame.delay=Math.max(0,Math.min(655350,Math.round(value/10)*10));
+  frame.button.querySelector('small').textContent=frame.delay+' ms';
+}
+$('delay').onchange=()=>{
+  stopPreview();
+  if(Number.isFinite($('delay').valueAsNumber)) {
+    for(const frame of targets()) setDelay(frame,$('delay').valueAsNumber);
+  }
+  $('delay').value=selectedFrame.delay;
+};
+
+function extractForFrame(frame) {
+  const colors=extractPalette(samplePalettePixels(frame.image),frame.requestedPaletteSize);
+  frame.params.palette=colors.length ? colors : ['#ffffff'];
+}
+
+mountLibrary(()=>palette,useEditedPalette);
+
+function luckyColors(count) {
+  return Array.from({length:count},()=> '#' + Math.floor(Math.random()*0x1000000).toString(16).padStart(6,'0'));
+}
+let luckyIndex;
+function randomizedColors(base=palette) {
+  if (luckyIndex===undefined) return luckyColors(requestedPaletteSize);
+  const colors=[...base];
+  while(colors.length<=luckyIndex) colors.push('#ffffff');
+  colors[luckyIndex]=luckyColors(1)[0];
+  return colors;
+}
+function randomizePalette(index) {
+  stopPreview();
+  luckyIndex=index;
+  if (selection.size<2) return useEditedPalette(randomizedColors());
+  $('luckyDialog').showModal();
+}
+$('randomPalette').onclick=()=>randomizePalette();
+$('luckyDialog').querySelector('form').onsubmit=event=>{
+  const choice=event.submitter.value;
+  if(choice==='same') return useEditedPalette(randomizedColors());
+  if(choice!=='each') return;
+  for(const frame of targets()) {
+    const colors=randomizedColors(frame.params.palette);
+    frame.params={...frame.params,mode:'palette',palette:colors};
+    frame.choice='edited';
+    frame.editedPalette=colors;
+    frame.requestedPaletteSize=requestedPaletteSize;
+    queueThumbnail(frame);
+  }
+  selectFrame(selectedFrame,true);
+  if(view==='original') setView('pixelated');
+};
+
+mountAutomation(()=>{stopPreview();return targets();},(frames,changes)=>{
+  frames.forEach((frame,i)=>{
+    const {cols=frame.cols,rows=frame.rows,delay,paletteCount,paletteSource,swatches,...patch}=changes[i];
+    const width=Math.min(cols,frame.image.width),height=Math.min(rows,frame.image.height);
+    if(frame.cols!==width || frame.rows!==height) {
+      frame.cols=width;
+      frame.rows=height;
+      frame.edits.clear();
+      frame.history.length=0;
+    }
+    if(delay!==undefined) setDelay(frame,delay);
+    frame.params={...frame.params,...patch};
+    if(paletteCount!==undefined) frame.requestedPaletteSize=paletteCount;
+    if(paletteSource) frame.choice=paletteSource;
+    if(frame.choice==='image' && frame.params.mode==='palette') extractForFrame(frame);
+    else if(paletteSource && paletteSource!=='image') frame.params.palette=PALETTE_PRESETS[paletteSource];
+    if(swatches) {
+      const colors=[...frame.params.palette];
+      for(const [index,color] of swatches) {
+        while(colors.length<=index) colors.push('#ffffff');
+        colors[index]=color;
+      }
+      frame.choice='edited';
+      frame.params.palette=frame.editedPalette=colors;
+    }
+    queueThumbnail(frame);
+  });
+  selectFrame(selectedFrame,true);
+  syncSelection();
+});

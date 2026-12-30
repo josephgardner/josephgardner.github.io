@@ -44,9 +44,16 @@ export function drawScene(canvas, scene, grid) {
   drawPixels(canvas,grid);
   const c=canvas.getContext('2d');
   c.save(); c.scale(canvas.width/scene.cols,canvas.height/scene.rows);
+  if(scene.stroke) {
+    c.strokeStyle=scene.stroke.color;
+    c.lineWidth=scene.stroke.width;
+    c.lineJoin='round';
+  }
   for(const shape of scene.shapes) {
     c.fillStyle=shape.color;
-    c.fill(new Path2D(shape.d),'evenodd');
+    const path=new Path2D(shape.d);
+    c.fill(path,'evenodd');
+    if(scene.stroke) c.stroke(path);
   }
   c.restore();
 }

@@ -12,7 +12,12 @@
 </head>
 <body>
 <header><div class="bar">
-<a class="brand" href="./" aria-label="Pixelator v2.0.0-dev.4, created by Miles Gardner" title="Pixelator v2.0.0-dev.4"><img class="mark" src="./favicon.svg" alt=""><span class="brand-name">Pixelator <span class="version">v2.0.0-dev.4</span><small>Created by Miles Gardner</small></span></a>
+<div class="brand" title="Pixelator v2.0.0-dev.4">
+<a href="./" aria-label="Pixelator home"><img class="mark" src="./favicon.svg" alt=""></a>
+<div class="brand-name"><a href="./">Pixelator <span class="version">v2.0.0-dev.4</span></a>
+<small class="credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
+<a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
+<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a></small></div></div>
 <div class="actions">
 <button id="theme" type="button" aria-label="Dark mode" aria-pressed="true" title="Toggle dark mode">
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -31,6 +36,8 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
   Import
 </button>
+<button id="createGif">Create a GIF</button>
+<input type="file" id="frameFiles" multiple accept="image/*" hidden>
 <button id="download" class="primary">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
   <span>Export<span class="action-detail"> PNG</span></span>
@@ -48,10 +55,11 @@
 <canvas id="gifPreview" aria-label="Edited GIF preview" hidden></canvas>
 </div></div>
 <div class="status"><div id="playback" hidden>
-<button id="prevFrame" aria-keyshortcuts="ArrowLeft" title="Previous frame (←)" aria-label="Previous frame">|◀︎</button>
-<button id="playGif">▶ Play GIF</button>
-<button id="nextFrame" aria-keyshortcuts="ArrowRight" title="Next frame (→)" aria-label="Next frame">▶︎|</button>
-<button id="stopGif" hidden>Stop</button>
+<button id="firstFrame" title="First frame" aria-label="First frame">⏮</button>
+<button id="prevFrame" aria-keyshortcuts="ArrowLeft" title="Previous frame (←)" aria-label="Previous frame">◀︎</button>
+<button id="playGif">▶ Play</button>
+<button id="nextFrame" aria-keyshortcuts="ArrowRight" title="Next frame (→)" aria-label="Next frame">▶︎</button>
+<button id="lastFrame" title="Last frame" aria-label="Last frame">⏭</button>
 <span id="playPosition"></span>
 </div><span id="filename"></span><span id="dimensions"></span></div>
 </section>
@@ -65,7 +73,16 @@
 <div class="panelbar"><strong>Adjustments</strong><button class="quiet" id="reset">Reset</button></div>
 <section class="grid-size"><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
 <section id="animation" hidden><div class="frame-heading"><h2>Frames <span id="selectionCount"></span></h2>
-<button id="selectAll">Select all</button></div><div id="frames" title="↑ ↓ Select frame · Shift + ↑ ↓ Add to selection"></div></section>
+<button id="selectAll">Select all</button></div><div id="frames" title="↑ ↓ Select frame · Shift + ↑ ↓ Add to selection"></div>
+<div class="frame-tools">
+<button id="addFrames">Add images</button><button id="duplicateFrame">Duplicate</button>
+<button id="moveUp" aria-label="Move current frame up" title="Move current frame up">↑</button>
+<button id="moveDown" aria-label="Move current frame down" title="Move current frame down">↓</button>
+<button id="deleteFrames">Delete</button>
+</div>
+<div class="frame-tools"><label>Delay (ms) <input id="delay" type="number" min="0" max="655350" step="10"></label>
+<button id="automate">Automate</button></div>
+</section>
 <section><h2>Color</h2><label class="mode">Color mode<select id="mode"><option value="original">Original colors</option><option value="palette">Custom palette</option><option value="tint">Base color</option></select></label>
 <div id="paletteBox" hidden>
 <div class="fields palette-options">
@@ -79,14 +96,41 @@
 </select></label>
 <label id="paletteCountField">Colors<input id="paletteCount" type="number" min="1" max="24" value="5"></label>
 </div>
+<div class="palette-tools"><button id="randomPalette">✦ Feeling lucky</button>
+<button id="savePalette">Save</button><button id="loadPalette">Load</button></div>
 <p id="paletteExtractionNote" class="hint" role="status"></p>
 <label class="check"><input id="usedOnly" type="checkbox"> Show only used colors</label><div id="palette"></div><p id="paletteSummary" class="hint" hidden></p><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Palette balance <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"><span class="range-labels"><span>Original colors</span><span>Equal usage</span></span></label></div>
 <div id="tintBox" hidden><label for="tint">Base color</label><div class="color-editor"><input id="tint" type="color" value="#e7a879"></div></div>
 <div class="effects"><button id="mono" aria-pressed="false">Grayscale</button><button id="invert" aria-pressed="false">Invert</button></div></section>
 <section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
-<small class="mobile-credit">Created by Miles Gardner · v2.0.0-dev.4</small>
+<small class="credit mobile-credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
+<a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
+<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · v2.0.0-dev.4</small>
 </aside>
 </div>
 <p id="notice" role="status"></p>
 </main>
+<dialog id="luckyDialog" aria-labelledby="luckyTitle">
+<h2 id="luckyTitle">Randomize selected frames</h2>
+<form method="dialog" class="choices">
+<button value="same">Same palette for all frames</button>
+<button value="each">Different palette per frame</button>
+<button value="cancel" class="quiet">Cancel</button></form></dialog>
+<dialog id="automation" aria-labelledby="automationTitle">
+<h2 id="automationTitle">Automate frames</h2>
+<p id="targetInfo"></p>
+<div id="tracks"></div>
+<button id="addTrack">+ Add control</button>
+<p class="hint">Start sets the first value. Step adds to it on each selected frame. Grid sizes start at 1. Values stop at the control limits. Changing grid size clears painted cells on resized frames.</p>
+<p id="trackError" role="alert"></p>
+<div class="dialog-actions"><button id="cancelTracks">Cancel</button><button class="primary" id="applyTracks">Apply</button></div>
+</dialog>
+<dialog id="library" aria-labelledby="libraryTitle">
+<h2 id="libraryTitle">Palettes</h2>
+<form id="saveForm"><label>Palette name<input id="paletteName" required maxlength="60"></label><button>Save</button></form>
+<div id="savedColors"></div>
+<div class="dialog-actions"><button id="importPalette">Import JSON</button><button id="exportPalette">Export JSON</button><button id="closeLibrary">Done</button></div>
+<input type="file" id="paletteFile" accept=".json,application/json" hidden>
+<p id="libraryError" role="alert"></p>
+</dialog>
 </body></html>

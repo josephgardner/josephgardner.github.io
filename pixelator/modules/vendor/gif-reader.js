@@ -462,4 +462,3 @@ function GifReaderLZWOutputIndexStream(code_stream, p, output, output_length) {
 
   return output;
 }
-
