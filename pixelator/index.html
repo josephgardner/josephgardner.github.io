@@ -12,8 +12,14 @@
 </head>
 <body>
 <header><div class="bar">
-<a class="brand" href="./"><img class="mark" src="./logo.webp" alt="">Pixelator</a>
-<div class="actions"><button id="theme" type="button" aria-label="Dark mode" aria-pressed="true" title="Toggle dark mode">☾</button><button id="open">↑ Import<span class="action-detail"> image</span></button><button id="download" class="primary">↓ Export<span class="action-detail"> PNG</span></button><input type="file" id="file" accept="image/*" hidden></div>
+<a class="brand" href="./" aria-label="Pixelator"><img class="mark" src="./logo.webp" alt=""><span class="brand-name">Pixelator</span></a>
+<div class="actions"><button id="theme" type="button" aria-label="Dark mode" aria-pressed="true" title="Toggle dark mode">☾</button><label class="sample-picker"><span aria-hidden="true"><span class="action-detail">Load </span>sample ▾</span>
+<select id="demo" aria-label="Load sample">
+<option value="" disabled selected>Load sample</option>
+<option value="photo">Yuanyang at sunset · Photo</option>
+<option value="gif">Sunset sail · GIF</option>
+</select></label>
+<button id="open">↑ Import<span class="action-detail"> image</span></button><button id="download" class="primary">↓ Export<span class="action-detail"> PNG</span></button><input type="file" id="file" accept="image/*" hidden></div>
 </div></header>
 <main aria-label="Pixelator editor">
 <div class="workspace">
@@ -26,9 +32,9 @@
 <canvas id="gifPreview" aria-label="Edited GIF preview" hidden></canvas>
 </div></div>
 <div class="status"><div id="playback" hidden>
-<button id="prevFrame" title="Previous frame" aria-label="Previous frame">|◀︎</button>
+<button id="prevFrame" aria-keyshortcuts="ArrowLeft" title="Previous frame (←)" aria-label="Previous frame">|◀︎</button>
 <button id="playGif">▶ Play GIF</button>
-<button id="nextFrame" title="Next frame" aria-label="Next frame">▶︎|</button>
+<button id="nextFrame" aria-keyshortcuts="ArrowRight" title="Next frame (→)" aria-label="Next frame">▶︎|</button>
 <button id="stopGif" hidden>Stop</button>
 <span id="playPosition"></span>
 </div><span id="filename"></span><span id="dimensions"></span></div>
@@ -38,7 +44,7 @@
 <div class="panelbar"><strong>Adjustments</strong><button class="quiet" id="reset">Reset</button></div>
 <section><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
 <section id="animation" hidden><div class="frame-heading"><h2>Frames <span id="selectionCount"></span></h2>
-<button id="selectAll">Select all</button></div><div id="frames"></div></section>
+<button id="selectAll">Select all</button></div><div id="frames" title="↑ ↓ Select frame · Shift + ↑ ↓ Add to selection"></div></section>
 <section><h2>Color</h2><label class="mode">Color mode<select id="mode"><option value="original">Original colors</option><option value="palette">Custom palette</option><option value="tint">Base color</option></select></label>
 <div id="paletteBox" hidden>
 <div class="fields palette-options">
@@ -59,7 +65,7 @@
 <section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas. Shift-click to sample a color.</p></section>
 </aside>
 </div>
-<footer><span class="footer-version">Pixelator v2.0.0-dev.4</span><span class="footer-hint">Drop or paste an image to get started.</span><button class="quiet" id="demo">Load sample ↗</button></footer>
+<footer><span class="footer-version">Pixelator v2.0.0-dev.4</span><span class="footer-hint">Drop or paste an image to get started.</span></footer>
 <p id="notice" role="status"></p>
 </main>
 </body></html>

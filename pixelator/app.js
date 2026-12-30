@@ -229,7 +229,27 @@ $('playGif').onclick = () => {
 };
 $('stopGif').onclick = stopPreview;
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') stopPreview();
+  if (event.key === 'Escape') return stopPreview();
+  if (!animation || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || stroke) return;
+  if (event.target.isContentEditable || event.target.matches('select, textarea, input:not([type=checkbox])')) return;
+  const {frames} = animation;
+  if (frames.length < 2) return;
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+    event.preventDefault();
+    stepFrame(event.key === 'ArrowLeft' ? -1 : 1);
+    return;
+  }
+  if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+  event.preventDefault();
+  const index = preview.hidden ? frames.indexOf(selectedFrame) : previewIndex;
+  const direction = event.key === 'ArrowDown' ? 1 : -1;
+  const frame = frames[(index + direction + frames.length) % frames.length];
+  if (!event.shiftKey) selection.clear();
+  selection.add(frame);
+  selectFrame(frame);
+  syncSelection();
+  frame.button.focus({preventScroll:true});
+  frame.button.scrollIntoView({block:'nearest'});
 });
 
 const pendingThumbnails = new Set();
@@ -695,7 +715,26 @@ async function loadSample(initialView = 'compare') {
     if (sequence === importSequence) announce('Could not load the sample photo.');
   }
 }
-$('demo').onclick = () => loadSample();
+$('demo').onchange = async event => {
+  const choice = event.target.value;
+  event.target.value = '';
+  if (choice === 'photo') return loadSample();
+  const sequence = ++importSequence;
+  announce('Loading sample GIF…');
+  try {
+    const response = await fetch('./sunset-sail.gif');
+    if (!response.ok) throw Error('Sample unavailable');
+    const blob = await response.blob();
+    if (sequence !== importSequence) return;
+    await importFile(new File([blob], 'Sunset sail.gif', {type:'image/gif'}));
+    if (document.activeElement === $('demo') && selectedFrame) {
+      selectedFrame.button.focus({preventScroll:true});
+      if (document.activeElement === $('demo')) $('playGif').focus({preventScroll:true});
+    }
+  } catch {
+    if (sequence === importSequence) announce('Could not load the sample GIF.');
+  }
+};
 $('settingsToggle').onclick = () => {
   const toggle = $('settingsToggle');
   const expanded = toggle.getAttribute('aria-expanded') === 'true';
