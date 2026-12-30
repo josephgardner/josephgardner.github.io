@@ -10,6 +10,49 @@ let palette = ['#201b3c', '#514371', '#ac647e', '#ee956c', '#ffdc98'];
 
 const rgb = hex => hex.slice(1).match(/../g).map(value => parseInt(value, 16));
 const hex = channels => '#' + channels.map(value => value.toString(16).padStart(2,'0')).join('');
+function parseColor(value) {
+  const text = value.trim();
+  const h = text.match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
+  if (h) return '#' + (h[1].length === 3 ? [...h[1]].map(c => c+c).join('') : h[1]).toLowerCase();
+  const match = text.match(/^(?:rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)|(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3}))$/i);
+  if (!match) return null;
+  const channels = (match[1] === undefined ? match.slice(4,7) : match.slice(1,4)).map(Number);
+  return channels.every(n => n <= 255) ? hex(channels) : null;
+}
+function preciseColor(input, onChange) {
+  const field = document.createElement('input');
+  field.type = 'text';
+  field.className = 'color-value';
+  field.value = input.value;
+  field.placeholder = '#RRGGBB or R,G,B';
+  field.setAttribute('aria-label', (input.getAttribute('aria-label') || 'Base color') + ' HEX or RGB');
+  field.autocomplete = 'off';
+  field.autocapitalize = 'off';
+  field.spellcheck = false;
+  input.after(field);
+  const sync = () => { field.value = input.value; field.removeAttribute('aria-invalid'); };
+  input.addEventListener('input', () => { sync(); onChange(); });
+  field.addEventListener('input', () => {
+    const value = parseColor(field.value);
+    field.setAttribute('aria-invalid', String(!value));
+    if (value) { input.value = value; onChange(); }
+  });
+  field.addEventListener('blur', () => { if (parseColor(field.value)) sync(); });
+  field.addEventListener('keydown', e => { if (e.key === 'Enter') field.blur(); });
+  return sync;
+}
+let usedColors = new Set();
+function updateUsedColors() {
+  const filter = $('usedOnly').checked;
+  let hidden = 0;
+  $('palette').querySelectorAll('.color-editor').forEach((item,i) => {
+    const focused = item.contains(document.activeElement);
+    item.hidden = filter && !focused && !usedColors.has(palette[i]);
+    if (item.hidden) hidden++;
+  });
+  $('paletteSummary').hidden = !filter;
+  $('paletteSummary').textContent = hidden + ' unused colors hidden. Turn off this setting to edit all colors.';
+}
 const brightness = ([r,g,b]) => .299*r + .587*g + .114*b;
 const distance = (a,b) => a.reduce((sum, value, i) => sum + (value-b[i])**2, 0);
 const size = id => Math.max(1, Math.min(160, Math.floor(Number($(id).value) || 1), id === 'cols' ? (source?.width ?? 160) : (source?.height ?? 160)));
@@ -100,13 +143,16 @@ function render() {
   const mode = $('mode').value;
   const tint = rgb($('tint').value);
   const colors = mode === 'palette' ? paletteColors(samples) : samples;
+  usedColors = new Set();
   colors.forEach((color,i) => {
     if (mode === 'tint') color = tint.map(value => Math.round(value * brightness(color)/255));
     if (active('mono')) color = color.map(() => Math.round(brightness(color)));
     if (active('invert')) color = color.map(value => 255-value);
     ctx.fillStyle = edits.get(i) ?? hex(color);
+    usedColors.add(edits.get(i) ?? hex(color));
     ctx.fillRect(...cellRect(i, cols, rows));
   });
+  updateUsedColors();
   $('dimensions').textContent = `${key} cells · ${source.width} × ${source.height} px`;
   $('undo').disabled = history.length === 0;
 }
@@ -180,21 +226,25 @@ document.querySelectorAll('[data-view]').forEach(button => button.onclick = () =
 
 function paletteUI() {
   $('palette').replaceChildren(...palette.map((value,i) => {
-    const item = document.createElement('span');
+    const item = document.createElement('div');
+    item.className = 'color-editor';
     const input = document.createElement('input');
     input.type = 'color';
     input.value = value;
     input.setAttribute('aria-label',`Palette color ${i+1}`);
-    input.oninput = () => { palette[i] = input.value; updatePalettePreview(); };
+
     const remove = document.createElement('button');
     remove.textContent = '×';
     remove.setAttribute('aria-label',`Remove palette color ${i+1}`);
     remove.disabled = palette.length === 1;
     remove.onclick = () => { palette.splice(i,1); paletteUI(); updatePalettePreview(); };
     item.append(input,remove);
+    preciseColor(input, () => { palette[i] = input.value; updatePalettePreview(); });
+    item.addEventListener('focusout', () => setTimeout(updateUsedColors, 0));
     return item;
   }));
   $('add').disabled = palette.length >= 24;
+  updateUsedColors();
 }
 function settings() {
   $('paletteBox').hidden = $('mode').value !== 'palette';
@@ -204,7 +254,10 @@ function settings() {
   refreshView();
   render();
 }
-for (const id of ['mode','tint','balance','mix','showGrid']) $(id).addEventListener('input',settings);
+const syncTint = preciseColor($('tint'), settings);
+const syncBrush = preciseColor($('brush'), () => {});
+$('usedOnly').onchange = updateUsedColors;
+for (const id of ['mode','balance','mix','showGrid']) $(id).addEventListener('input',settings);
 for (const id of ['cols','rows']) {
   $(id).addEventListener('input', () => { if ($(id).valueAsNumber >= 1) render(); });
   $(id).addEventListener('change', () => { $(id).value = size(id); render(); });
@@ -215,9 +268,10 @@ function updatePalettePreview() {
   render();
 }
 $('add').onclick = () => {
+  $('usedOnly').checked = false;
   palette.push('#ffffff');
   paletteUI();
-  $('palette').querySelector('span:last-child input').focus();
+  $('palette').querySelector('.color-editor:last-child .color-value').focus();
   updatePalettePreview();
 };
 $('paint').onclick = () => {
@@ -236,6 +290,7 @@ function paint(e) {
   const cell = cellRect(i,cols,rows);
   if (e.shiftKey) {
     $('brush').value = hex(Array.from(ctx.getImageData(cell[0],cell[1],1,1).data).slice(0,3));
+    syncBrush();
     return;
   }
   if (!stroke.has(i)) stroke.set(i,edits.get(i));
@@ -253,6 +308,7 @@ result.onpointermove = e => { if (stroke && result.hasPointerCapture(e.pointerId
 result.onlostpointercapture = () => {
   if (stroke?.size) history.push(stroke);
   stroke = undefined;
+  if ($('usedOnly').checked) render();
   $('undo').disabled = history.length === 0;
 };
 $('undo').onclick = () => {
@@ -310,11 +366,12 @@ $('download').onclick = () => {
 $('reset').onclick = () => {
   if (!source) return;
   for (const id of ['mono','invert','paint']) press(id,false);
-  for (const id of ['showGrid','balance']) $(id).checked = false;
+  for (const id of ['showGrid','balance','usedOnly']) $(id).checked = false;
   $('mode').value = 'original';
   $('mix').value = 65;
   $('brush').value = '#fbc383';
   $('tint').value = '#e7a879';
+  syncBrush(); syncTint();
   palette = ['#201b3c', '#514371', '#ac647e', '#ee956c', '#ffdc98'];
   paletteUI();
   split(48);
