@@ -12,9 +12,9 @@
 </head>
 <body>
 <header><div class="bar">
-<div class="brand" title="Pixelator v2.0.0-dev.6">
+<div class="brand" title="Pixelator v2.0.0-dev.7">
 <a href="./" aria-label="Pixelator home"><img class="mark" src="./favicon.svg" alt=""></a>
-<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.6</button></span>
+<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.7</button></span>
 <small class="credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
 <svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a></small></div></div>
@@ -82,6 +82,8 @@
 </div>
 <div class="frame-tools"><label>Delay (ms) <input id="delay" type="number" min="0" max="655350" step="10"></label>
 <button id="automate">Automate</button></div>
+<label class="check" id="manualLabel" hidden><input type="checkbox" id="manualView"> Edit without automation</label>
+<p class="hint" id="automatedFields" hidden></p>
 </section>
 <section><h2>Color</h2><label class="mode">Color mode<select id="mode"><option value="original">Original colors</option><option value="palette">Custom palette</option><option value="tint">Base color</option></select></label>
 <div id="paletteBox" hidden>
@@ -105,7 +107,7 @@
 <section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
 <small class="credit mobile-credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
-<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.6</button></small>
+<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.7</button></small>
 </aside>
 </div>
 <p id="notice" role="status"></p>
@@ -118,12 +120,17 @@
 <button value="cancel" class="quiet">Cancel</button></form></dialog>
 <dialog id="automation" aria-labelledby="automationTitle">
 <h2 id="automationTitle">Automate frames</h2>
+<div id="automationGroup" hidden>
+<label>Frame group<select id="savedTracks"></select></label>
+<button id="deleteAutomation" type="button">Delete group</button>
+</div>
+<p id="overlapInfo" hidden></p>
 <p id="targetInfo"></p>
 <div id="tracks"></div>
 <button id="addTrack">+ Add control</button>
-<p class="hint">Start sets the first value. Step adds to it on each selected frame. Grid sizes start at 1. Values stop at the control limits. Changing grid size clears painted cells on resized frames.</p>
+<p class="hint">Start sets the first value. Step adds to it on each selected frame. Grid sizes start at 1. Values stop at the control limits. Removing an automation restores manual settings and paint.</p>
 <p id="trackError" role="alert"></p>
-<div class="dialog-actions"><button id="cancelTracks">Cancel</button><button class="primary" id="applyTracks">Apply</button></div>
+<div class="dialog-actions"><button id="cancelTracks">Cancel</button><button class="primary" id="saveTracks">Save</button></div>
 </dialog>
 <dialog id="library" aria-labelledby="libraryTitle">
 <h2 id="libraryTitle">Palettes</h2>
@@ -136,6 +143,11 @@
 <dialog id="whatsNew" aria-labelledby="notesTitle">
 <form method="dialog"><h2 id="notesTitle">What’s new in Pixelator</h2><button>Close</button></form>
 <!-- releases -->
+<section><small>v2.0.0-dev.7 · 2026-12-30</small><h3>Non-destructive GIF automation · Prerelease</h3>
+<ul><li>Save and reopen automation controls for a frame group. Saving the same settings again gives the same result.</li>
+<li>Use Edit without automation to see or change the manual settings underneath. Delete a group or remove a control to reveal those values again.</li>
+<li>Each frame belongs to at most one group. Reordering frames recalculates the steps. Duplicating a frame copies its manual settings and paint.</li>
+<li>Painted cells retain their positions through grid changes, and the Duplicate button stays in place as the frame list grows.</li></ul></section>
 <section><small>v2.0.0-dev.6 · 2026-12-30</small><h3>In-app release notes · Prerelease</h3>
 <ul><li>Select the version number to read what’s new without leaving Pixelator or signing in.</li></ul></section>
 <section><small>v2.0.0-dev.5 · 2026-12-30</small><h3>Undo and Redo · Prerelease</h3>

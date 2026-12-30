@@ -167,7 +167,12 @@ main{margin-block:0;align-self:stretch}
 @media (prefers-reduced-motion:reduce) {
   .lucky,.lucky::before,.lucky::after {animation:none!important}
 }
-#frames {display:grid;gap:4px;max-height:124px;overflow:auto}
+#frames {display:grid;align-content:start;gap:4px;height:116px;overflow:auto;overscroll-behavior:contain}
+@media(max-width:680px) {#frames {height:140px}}
+#automationGroup {display:flex;align-items:end;gap:8px}
+#automationGroup label {flex:1;min-width:0}
+#deleteAutomation {height:36px}
+#overlapInfo {color:var(--ink);border-left:2px solid var(--accent);padding-left:10px}
 #frames button {display:flex;align-items:center;flex:1;gap:8px;font-size:12px;padding:3px 7px}
 #frames canvas {position:static;width:34px;height:28px;object-fit:contain;background:var(--bg)}
 #frames small {margin-left:auto;font-weight:400}
@@ -343,3 +348,4 @@ dialog button {font-size:13px}
 #whatsNew ul {font-size:14px;line-height:1.5;padding-left:20px;margin-top:6px}
 #whatsNew li {margin-bottom:6px}
 .mobile-credit .release-link {margin-block:-10px}
+.settings [data-driven] {opacity:.8;cursor:not-allowed;border-color:var(--accent)}

@@ -1,3 +1,4 @@
+import {compileTimeline,resolveFrame} from './engine/timeline.js';
 import {mountAutomation} from './ui/automation.js';
 import {mountLibrary} from './ui/palettes.js';
 import {importStills,checkCapacity} from './renderers/frame-import.js';
@@ -24,7 +25,7 @@ let animation, selectedFrame;
 const selection = new Set();
 let edits = new Map();
 // History stores only frames touched by an edit. Images and immutable parameter
-// objects are shared. Paint maps are copied only for strokes and grid changes.
+// objects are shared. Paint maps are copied only for strokes and resets.
 const past=[], future=[];
 let still={}, restoring=false, gesture;
 function updateHistory() {
@@ -38,13 +39,13 @@ function snapshot(scope) {
     if(scope.paint) state.edits=new Map(edits);
     return [frame,state];
   });
-  return {scope,states,order:scope.order && [...animation.frames],
+  return {scope,states,automations:animation?.automations,order:scope.order && [...animation.frames],
     current:selectedFrame,checked:[...selection]};
 }
-function remember({paint=false,order=false,continuous=false}={}) {
+function remember({paint=false,order=false,continuous=false,affected}={}) {
   if(restoring) return;
   if(continuous && gesture && past.at(-1)?.gesture===gesture) return;
-  const frames=order ? [] : animation ? targets() : [still];
+  const frames=affected ?? (order ? [] : animation ? targets() : [still]);
   const entry=snapshot({frames,paint,order});
   if(continuous) entry.gesture=gesture;
   past.push(entry);
@@ -76,6 +77,8 @@ function travel(from,to) {
       }
     }
     if(animation) {
+      animation.automations=entry.automations;
+      refreshTimeline();
       selection.clear();
       for(const frame of entry.checked) selection.add(frame);
       selectFrame(entry.current,true);
@@ -152,24 +155,100 @@ function hasFewMatchingNeighbors({cols, rows, rgb}) {
   return matchingPairs / neighborPairs < 0.1;
 }
 
-function render(resetGroup = false) {
-  stopPreview();
-  if (!source) return;
-  const cols=size('cols'), rows=size('rows');
-  const key=`${cols}×${rows}`;
-  const params=readParameters();
-  const model=selectedFrame ?? still;
-  const resized=sampleKey!==key;
-  if(model.params && !restoring && (resized || resetGroup===true ||
-    model.choice!==paletteSource.value || model.requestedPaletteSize!==requestedPaletteSize ||
-    model.editedPalette!==editedPalette || Object.keys(params).some(k=>params[k]!==model.params[k]))) {
-    remember({paint:resized || resetGroup===true,continuous:true});
+let patches=new Map();
+let displayed;
+const extracted=new WeakMap();
+function imageColors(image,count) {
+  const cached=extracted.get(image);
+  if(cached?.count===count) return cached.colors;
+  const colors=extractPalette(samplePalettePixels(image),count);
+  if(!colors.length) colors.push('#ffffff');
+  extracted.set(image,{count,colors});
+  return colors;
+}
+function frameDelay(frame) {
+  const delay=patches.get(frame)?.delay;
+  return delay===undefined ? frame.delay : Math.round(delay/10)*10;
+}
+function resolved(frame) {
+  return resolveFrame(frame,patches.get(frame),imageColors);
+}
+function editorFrame() {
+  if(!selectedFrame) return still;
+  return $('manualView').checked ? selectedFrame : resolved(selectedFrame);
+}
+function refreshTimeline() {
+  const previous=patches;
+  patches=compileTimeline(animation.frames,animation.automations);
+  for(const frame of animation.frames) {
+    if(previous.has(frame)||patches.has(frame)) {
+      frame.button.querySelector('small').textContent=frameDelay(frame)+' ms';
+      queueThumbnail(frame);
+    }
   }
-  if (sampleKey!==key) {
-    sampleKey=key; edits.clear(); editRevision++;
+}
+
+function controlState() {
+  return {cols:size('cols'),rows:size('rows'),params:{...readParameters(),palette},
+    editedPalette,requestedPaletteSize,choice:paletteSource.value};
+}
+
+// Only editor events write manual settings. Diff against the values displayed
+// by the UI so unrelated automated controls can never leak into the base.
+function commitControls(reset=false) {
+  if(!source) return;
+  const next=controlState();
+  const prev=displayed;
+  const params=Object.fromEntries(Object.entries(next.params).filter(([key,value])=>
+    key!=='palette' && (reset || prev.params[key]!==value)));
+  const resizeCols=reset || next.cols!==prev.cols;
+  const resizeRows=reset || next.rows!==prev.rows;
+  const colors=reset || prev.choice!==next.choice || prev.requestedPaletteSize!==next.requestedPaletteSize ||
+    prev.editedPalette!==next.editedPalette || params.mode==='palette';
+  if(!Object.keys(params).length && !resizeCols && !resizeRows && !colors) return;
+  remember({paint:reset,continuous:true});
+  const driven=$('manualView').checked?{}:patches.get(selectedFrame)??{};
+  if(!('mode' in driven) && ('tint' in params || 'balance' in params || 'mix' in params || colors)) params.mode=next.params.mode;
+  if(!('shape' in driven) && Object.keys(shapeById(next.params.shape).parameters).some(k=>k in params)) params.shape=next.params.shape;
+  for(const frame of animation?targets():[still]) {
+    if(resizeCols) frame.cols=next.cols;
+    if(resizeRows) frame.rows=next.rows;
+    if(reset) frame.edits.clear();
+    frame.params={...frame.params,...params};
+    if(colors) {
+      frame.choice=next.choice;
+      frame.requestedPaletteSize=next.requestedPaletteSize;
+      frame.editedPalette=next.editedPalette;
+      frame.params.palette=frame!==selectedFrame && animation && frame.choice==='image'
+        ? imageColors(frame.image,frame.requestedPaletteSize) : next.params.palette;
+    }
+    if(animation) queueThumbnail(frame);
+  }
+  displayed=next;
+  if(reset) {
+    editRevision++;
+    if(animation) {
+      animation.automations=withoutFrames(animation.automations,new Set(targets()));
+      refreshTimeline();
+      $('manualView').checked=false;
+      selectFrame(selectedFrame,true);
+      syncSelection();
+      return;
+    }
+  }
+  render();
+}
+
+function render() {
+  stopPreview();
+  if(!source) return;
+  const {cols,rows,params}=editorFrame();
+  const key=`${cols}×${rows}`;
+  if(sampleKey!==key) {
+    sampleKey=key;
     drawGrid(cols,rows);
   }
-  currentOutput=engine.run({source,cols,rows,params:{...params,palette},edits,editRevision});
+  currentOutput=engine.run({source,cols,rows,params,edits,editRevision});
   let hint = '';
   if ((params.shape === 'smooth' || params.shape === 'liquid') && hasFewMatchingNeighbors(currentOutput.grid)) {
     hint = params.mode === 'palette'
@@ -179,20 +258,10 @@ function render(resetGroup = false) {
   if (effectHint.textContent !== hint) effectHint.textContent = hint;
   effectPalette.hidden = !hint || params.mode === 'palette';
   drawOutput(result,currentOutput);
-  if (selectedFrame) {
-    if (!restoring && selection.size > 1) applyGroupSettings(cols,rows,params,resetGroup === true);
-    Object.assign(selectedFrame, {
-      cols, rows, params: {...params,palette}, editedPalette, requestedPaletteSize,
-      choice: paletteSource.value
-    });
-    previewCache.delete(selectedFrame);
-    updateThumbnail(selectedFrame,result);
-  }
+  if (selectedFrame && !$('manualView').checked) updateThumbnail(selectedFrame,result);
   usedColors=currentOutput.usedColors;
   updateUsedColors();
   $('dimensions').textContent=`${key} cells · ${source.width} × ${source.height} px`;
-  if(!selectedFrame) Object.assign(still,{cols,rows,params:{...params,palette},edits,editedPalette,
-    requestedPaletteSize,choice:paletteSource.value});
   $('svgDownload').hidden=!currentOutput.scene;
 }
 
@@ -211,7 +280,12 @@ function load(image, name, initialView = 'compare', gif) {
   selection.clear();
   pendingThumbnails.clear();
   previewCache.clear();
+  if(patches.has(selectedFrame)) restoreControls(selectedFrame);
+  patches=new Map();
+  $('manualView').checked=false;
+  showAutomation();
   animation = gif;
+  if(gif) gif.automations=[];
   selectedFrame = gif?.frames[0];
   edits = selectedFrame?.edits ?? new Map();
   still={};
@@ -242,6 +316,8 @@ function load(image, name, initialView = 'compare', gif) {
   press('paint',false);
   setView(initialView);
   if ($('mode').value === 'palette') selectPalette();
+  displayed=controlState();
+  Object.assign(selectedFrame??still,displayed,{edits});
   render();
   if (gif) {
     for (const frame of gif.frames.slice(1)) {
@@ -285,7 +361,7 @@ function stopPreview() {
 function renderFrame(frame) {
   if (previewCache.has(frame)) return previewCache.get(frame);
   previewEngine.clear();
-  const output = previewEngine.run({...frame,source:frame.image});
+  const output = previewEngine.run({...resolved(frame),source:frame.image});
   const canvas = document.createElement('canvas');
   const scale = Math.min(1, 1024 / Math.max(frame.image.width,frame.image.height),
     Math.sqrt(16000000 / (animation.frames.length*frame.image.width*frame.image.height)));
@@ -308,7 +384,8 @@ function playFrame() {
   }
   preview.getContext('2d').drawImage(rendered,0,0);
   position(previewIndex);
-  const delay = frame.delay < 20 ? 100 : frame.delay;
+  const ms=frameDelay(frame);
+  const delay = ms < 20 ? 100 : ms;
   // Compute the next image during this frame's delay instead of after it.
   const next = animation.frames[(previewIndex + 1) % animation.frames.length];
   if (!previewCache.has(next)) prepareTimer = setTimeout(()=>renderFrame(next),0);
@@ -389,39 +466,6 @@ function refreshThumbnails() {
   if (pendingThumbnails.size) requestAnimationFrame(refreshThumbnails);
 }
 
-function applyGroupSettings(cols,rows,params,reset) {
-  const prev = selectedFrame;
-  const changed = Object.entries(params).filter(([key,value]) => reset || prev.params[key] !== value);
-  const patch = Object.fromEntries(changed);
-  if ('tint' in patch || 'balance' in patch || 'mix' in patch) patch.mode = params.mode;
-  if (Object.keys(shapeById(params.shape).parameters).some(key=>key in patch)) patch.shape = params.shape;
-  const updatePalette = reset || paletteSource.value !== prev.choice ||
-    requestedPaletteSize !== prev.requestedPaletteSize || editedPalette !== prev.editedPalette ||
-    (params.mode === 'palette' && patch.mode === 'palette');
-  const resize = reset || cols !== prev.cols || rows !== prev.rows;
-  if (!changed.length && !updatePalette && !resize) return;
-  for (const frame of selection) {
-    if (frame === prev) continue;
-    frame.params = {...frame.params,...patch};
-    if (resize) {
-      if (reset || cols !== prev.cols) frame.cols = cols;
-      if (reset || rows !== prev.rows) frame.rows = rows;
-      frame.edits.clear();
-    }
-    if (updatePalette) {
-      frame.params.mode = params.mode;
-      frame.choice = paletteSource.value;
-      frame.requestedPaletteSize = requestedPaletteSize;
-      frame.editedPalette = editedPalette;
-      frame.params.palette = palette;
-      if (frame.choice === 'image') {
-        extractForFrame(frame);
-      }
-    }
-    queueThumbnail(frame);
-  }
-}
-
 function syncSelection() {
   stopPreview();
   for (const frame of animation.frames) frame.checkbox.checked = selection.has(frame);
@@ -431,7 +475,7 @@ function syncSelection() {
   $('moveUp').disabled = index===0;
   $('moveDown').disabled = index===animation.frames.length-1;
   $('deleteFrames').disabled = targets().length===animation.frames.length;
-  $('delay').value = selectedFrame.delay;
+  $('delay').value = editorFrame().delay;
   $('playback').hidden = animation.frames.length<2;
   position(index);
 }
@@ -497,7 +541,8 @@ function selectFrame(frame,force=false) {
 
   original.getContext('2d').clearRect(0,0,source.width,source.height);
   original.getContext('2d').drawImage(source,0,0);
-  restoreControls(frame);
+  if(!patches.has(frame)) $('manualView').checked=false;
+  restoreControls(editorFrame());
 }
 
 function restoreControls(frame) {
@@ -514,7 +559,10 @@ function restoreControls(frame) {
   paletteSource.value = frame.choice;
   paletteCount.value = requestedPaletteSize = frame.requestedPaletteSize;
   selectPalette();
-  settings();
+  displayed=controlState();
+  showAutomation(patches.get(selectedFrame));
+  syncSettings();
+  render();
 }
 
 const active = id => $(id).getAttribute('aria-pressed') === 'true';
@@ -616,14 +664,17 @@ function paletteUI() {
   $('add').disabled = palette.length >= MAX_PALETTE_COLORS;
   updateUsedColors();
 }
-function settings(resetGroup = false) {
+function syncSettings() {
   $('paletteBox').hidden = $('mode').value !== 'palette';
   $('tintBox').hidden = $('mode').value !== 'tint';
   if (!$('paletteBox').hidden && paletteSource.value === 'image' && !palettePixels && source) selectPalette();
   $('mixLabel').hidden = !$('balance').checked;
   $('mixValue').value = `${$('mix').value}%`;
   refreshView();
-  render(resetGroup === true);
+}
+function settings(resetGroup=false) {
+  syncSettings();
+  commitControls(resetGroup===true);
 }
 const syncTint = preciseColor($('tint'), settings);
 const syncBrush = preciseColor($('brush'), () => {});
@@ -636,13 +687,13 @@ effectPalette.onclick = () => {
   mode.focus();
 };
 for (const id of ['cols','rows']) {
-  $(id).addEventListener('input', () => { if ($(id).valueAsNumber >= 1) render(); });
-  $(id).addEventListener('change', () => { $(id).value = size(id); render(); });
+  $(id).addEventListener('input', () => { if ($(id).valueAsNumber >= 1) commitControls(); });
+  $(id).addEventListener('change', () => { $(id).value = size(id); commitControls(); });
 }
-for (const id of ['mono','invert']) $(id).onclick = () => { press(id,!active(id)); render(); };
+for (const id of ['mono','invert']) $(id).onclick = () => { press(id,!active(id)); commitControls(); };
 function updatePalettePreview() {
   if (view === 'original') setView('pixelated');
-  render();
+  commitControls();
 }
 paletteSource.onchange = () => {
   selectPalette();
@@ -688,8 +739,10 @@ function paint(e) {
     return;
   }
   if (!stroke.size) remember({paint:true});
-  stroke.add(i);
-  edits.set(i,$('brush').value);
+  const point=[(x+.5)/cols,(y+.5)/rows].join(',');
+  stroke.add(point);
+  edits.delete(point);
+  edits.set(point,$('brush').value);
   editRevision++;
   if (readParameters().shape !== 'pixels') { render(); return; }
   ctx.fillStyle = $('brush').value;
@@ -706,15 +759,14 @@ result.onlostpointercapture = () => {
   if (stroke?.size) {
     for (const frame of selection) {
       if (frame === selectedFrame) continue;
-      for (const index of stroke.keys()) {
-        const x = (index % selectedFrame.cols + 0.5) / selectedFrame.cols;
-        const y = (Math.floor(index / selectedFrame.cols) + 0.5) / selectedFrame.rows;
-        const target = Math.floor(y * frame.rows) * frame.cols + Math.floor(x * frame.cols);
-        frame.edits.set(target,edits.get(index));
+      for (const point of stroke) {
+        frame.edits.delete(point);
+        frame.edits.set(point,edits.get(point));
       }
       queueThumbnail(frame);
     }
   }
+  if(selectedFrame && stroke?.size) queueThumbnail(selectedFrame);
   stroke = undefined;
   render();
 };
@@ -774,7 +826,7 @@ $('download').onclick = async () => {
     result.toBlob(blob => save(blob,'png'));
     return;
   }
-  const snapshot = animation.frames.map(({image,delay,params,cols,rows,edits}) => ({
+  const snapshot = animation.frames.map(resolved).map(({image,delay,params,cols,rows,edits}) => ({
     image,delay,params,cols,rows,edits:new Map(edits)
   }));
   $('download').disabled = true;
@@ -858,7 +910,7 @@ $('settingsToggle').onclick = () => {
   toggle.setAttribute('aria-expanded', !expanded);
   toggle.querySelector('span').textContent = expanded ? 'Adjustments' : 'Close adjustments';
 };
-mountShapeControls($('shapeControls'),render);
+mountShapeControls($('shapeControls'),()=>commitControls());
 const demo = new URLSearchParams(location.search).get('demo');
 const showEffectDemo = demo === 'blobs' || demo === 'smooth';
 if (showEffectDemo) {
@@ -899,6 +951,7 @@ function rebuildFrames(current) {
   selection.add(current);
   $('frames').replaceChildren();
   mountFrames(animation);
+  refreshTimeline();
   selectFrame(current,true);
   syncSelection();
   current.button.scrollIntoView({block:'nearest'});
@@ -967,12 +1020,13 @@ $('deleteFrames').onclick=()=>{
   const index=animation.frames.indexOf(selectedFrame);
   remember({order:true});
   animation.frames=animation.frames.filter(f=>!removed.has(f));
+  animation.automations=withoutFrames(animation.automations,removed);
   for(const frame of removed) pendingThumbnails.delete(frame);
   rebuildFrames(animation.frames[Math.min(index,animation.frames.length-1)]);
 };
 function setDelay(frame,value) {
   frame.delay=Math.max(0,Math.min(655350,Math.round(value/10)*10));
-  frame.button.querySelector('small').textContent=frame.delay+' ms';
+  frame.button.querySelector('small').textContent=frameDelay(frame)+' ms';
 }
 $('delay').onchange=()=>{
   stopPreview();
@@ -980,12 +1034,11 @@ $('delay').onchange=()=>{
     remember();
     for(const frame of targets()) setDelay(frame,$('delay').valueAsNumber);
   }
-  $('delay').value=selectedFrame.delay;
+  $('delay').value=editorFrame().delay;
 };
 
 function extractForFrame(frame) {
-  const colors=extractPalette(samplePalettePixels(frame.image),frame.requestedPaletteSize);
-  frame.params.palette=colors.length ? colors : ['#ffffff'];
+  frame.params.palette=imageColors(frame.image,frame.requestedPaletteSize);
 }
 
 mountLibrary(()=>palette,useEditedPalette);
@@ -1025,33 +1078,34 @@ $('luckyDialog').querySelector('form').onsubmit=event=>{
   if(view==='original') setView('pixelated');
 };
 
-mountAutomation(()=>{stopPreview();return targets();},(frames,changes)=>{
-  remember({paint:true});
-  frames.forEach((frame,i)=>{
-    const {cols=frame.cols,rows=frame.rows,delay,paletteCount,paletteSource,swatches,...patch}=changes[i];
-    const width=Math.min(cols,frame.image.width),height=Math.min(rows,frame.image.height);
-    if(frame.cols!==width || frame.rows!==height) {
-      frame.cols=width;
-      frame.rows=height;
-      frame.edits.clear();
-    }
-    if(delay!==undefined) setDelay(frame,delay);
-    frame.params={...frame.params,...patch};
-    if(paletteCount!==undefined) frame.requestedPaletteSize=paletteCount;
-    if(paletteSource) frame.choice=paletteSource;
-    if(frame.choice==='image' && frame.params.mode==='palette') extractForFrame(frame);
-    else if(paletteSource && paletteSource!=='image') frame.params.palette=PALETTE_PRESETS[paletteSource];
-    if(swatches) {
-      const colors=[...frame.params.palette];
-      for(const [index,color] of swatches) {
-        while(colors.length<=index) colors.push('#ffffff');
-        colors[index]=color;
-      }
-      frame.choice='edited';
-      frame.params.palette=frame.editedPalette=colors;
-    }
-    queueThumbnail(frame);
-  });
+// Keep groups disjoint without mutating groups stored in undo history.
+function withoutFrames(groups,removed) {
+  return groups.map(group=>({
+    tracks:group.tracks,frames:new Set([...group.frames].filter(frame=>!removed.has(frame)))
+  })).filter(group=>group.frames.size);
+}
+
+mountAutomation(()=>{
+  stopPreview();
+  return {timeline:animation.frames,selected:targets(),groups:animation.automations};
+},(frames,tracks)=>{
+  const previous=animation.automations.find(group=>group.frames.size===frames.length &&
+    frames.every(frame=>group.frames.has(frame)));
+  if(!previous || JSON.stringify([...previous.tracks])!==JSON.stringify([...tracks])) {
+    remember({affected:[]});
+    const members=new Set(frames);
+    animation.automations=[{frames:members,tracks},...withoutFrames(animation.automations,members)];
+    refreshTimeline();
+  }
+  selection.clear();
+  for(const frame of frames) selection.add(frame);
+  $('manualView').checked=false;
+  selectFrame(selection.has(selectedFrame)?selectedFrame:frames[0],true);
+  syncSelection();
+},group=>{
+  remember({affected:[]});
+  animation.automations=animation.automations.filter(item=>item!==group);
+  refreshTimeline();
   selectFrame(selectedFrame,true);
   syncSelection();
 });
@@ -1059,3 +1113,34 @@ mountAutomation(()=>{stopPreview();return targets();},(frames,changes)=>{
 for (const button of document.querySelectorAll('.release-link')) {
   button.onclick=()=>$('whatsNew').showModal();
 }
+
+// Show calculated values without letting the browser write them back to a frame.
+function showAutomation(patch) {
+  const manual=$('manualView').checked;
+  $('manualLabel').hidden=$('automatedFields').hidden=!patch;
+  $('automatedFields').textContent=manual
+    ? 'Editing manual values. Playback and GIF export still include automation.'
+    : 'Edit automated values in Automate, or change the manual values underneath.';
+  for(const input of document.querySelectorAll('[data-driven]')) {
+    input.disabled=false;
+    delete input.dataset.driven;
+  }
+  if(!patch || manual) return;
+  function lock(input) {
+    if(!input || input.disabled) return;
+    input.dataset.driven='';
+    input.disabled=true;
+  }
+  for(const key of Object.keys(patch)) lock($(key));
+  if('tint' in patch) $('tintBox').querySelectorAll('input,button').forEach(lock);
+  if(patch.swatches || patch.paletteSource) {
+    $('paletteBox').querySelectorAll('input,button,select').forEach(input=>{
+      if(!['savePalette','usedOnly'].includes(input.id)) lock(input);
+    });
+  }
+  if('mode' in patch) lock(effectPalette);
+}
+$('manualView').onchange=()=>{
+  selectFrame(selectedFrame,true);
+  syncSelection();
+};

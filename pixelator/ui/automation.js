@@ -1,5 +1,4 @@
 import {shapes} from '../engine/registry.js';
-import {trackValue} from '../modules/automation.js';
 import {MAX_PALETTE_COLORS,PALETTE_PRESETS} from '../modules/palette.js';
 
 const $=id=>document.getElementById(id);
@@ -40,10 +39,10 @@ function field(label,descriptor,value) {
   return row;
 }
 
-export function mountAutomation(targets,apply) {
+export function mountAutomation(getContext,save,removeGroup) {
   const dialog=$('automation'), container=$('tracks');
   let frames;
-  function add(key) {
+  function add(key,saved) {
     const row=document.createElement('div');
     row.className='track';
     const options=Object.fromEntries(Object.entries(controls).map(([k,p])=>[k,p.label]));
@@ -65,15 +64,61 @@ export function mountAutomation(targets,apply) {
     }
     picker.lastChild.onchange=update;
     update();
+    if(saved) {
+      row.children[1].lastChild.value=saved.start;
+      row.children[2].lastChild.value=saved.type==='number'?saved.step:saved.end;
+    }
     container.append(row);
   }
-  $('automate').onclick=()=>{
-    frames=targets();
-    $('targetInfo').textContent=frames.length+' frame(s) in timeline order. Colors fade between endpoints. Switches and menus change halfway through.';
+  function showGroup({frames:members,saved,overlap=0}) {
+    frames=members;
+    $('deleteAutomation').hidden=!saved;
+    $('deleteAutomation').onclick=()=>{
+      if(!confirm('Delete this saved automation? The frames will show their manual settings again.')) return;
+      removeGroup(saved);
+      dialog.close();
+    };
+    $('overlapInfo').hidden=!overlap;
+    $('overlapInfo').textContent=`Saving moves ${overlap} selected frame${overlap===1?'':'s'} out of existing groups. Empty groups disappear. Previous automation on those frames will be removed.`;
+    $('targetInfo').textContent=frames.length+(frames.length===1?' frame. ':' frames in timeline order. ')+'Colors fade between endpoints. Switches and menus change halfway through.';
     $('trackError').textContent='';
     container.replaceChildren();
-    add('cols');
-    add('rows');
+    if(saved) {
+      for(const [key,track] of saved.tracks) add(key,track);
+    } else {
+      add('cols');
+      add('rows');
+    }
+  }
+  $('automate').onclick=()=>{
+    const {timeline,selected,groups}=getContext();
+    const picker=$('savedTracks');
+    const positions=new Map(timeline.map((frame,i)=>[frame,i+1]));
+    const choices=[{frames:selected,overlap:0}];
+    const selection=new Set(selected);
+    for(const saved of groups) {
+      const members=[...saved.frames].sort((a,b)=>positions.get(a)-positions.get(b));
+      const overlap=members.filter(frame=>selection.has(frame)).length;
+      if(overlap===members.length && overlap===selected.length) choices[0].saved=saved;
+      else {
+        choices[0].overlap+=overlap;
+        choices.push({frames:members,saved});
+      }
+    }
+    picker.replaceChildren(...choices.map(({frames,saved},i)=>{
+      const ranges=[];
+      for(let j=0;j<frames.length;j++) {
+        const start=positions.get(frames[j]);
+        while(j+1<frames.length && positions.get(frames[j+1])===positions.get(frames[j])+1) j++;
+        const end=positions.get(frames[j]);
+        ranges.push(start===end?start:start+'–'+end);
+      }
+      const label=saved?'Saved':'New';
+      return new Option(label+' · '+(frames.length===1?'Frame ':'Frames ')+ranges.join(', '),i);
+    }));
+    $('automationGroup').hidden=!groups.length;
+    picker.onchange=()=>showGroup(choices[picker.selectedIndex]);
+    showGroup(choices[0]);
     dialog.showModal();
   };
   $('addTrack').onclick=()=>{
@@ -81,7 +126,7 @@ export function mountAutomation(targets,apply) {
     add(Object.keys(controls).find(key=>!used.has(key))??'cols');
   };
   $('cancelTracks').onclick=()=>dialog.close();
-  $('applyTracks').onclick=()=>{
+  $('saveTracks').onclick=()=>{
     const tracks=new Map();
     const error=message=>{ $('trackError').textContent=message; };
     for(const row of container.children) {
@@ -95,23 +140,7 @@ export function mountAutomation(targets,apply) {
     if(!tracks.size) return error('Add a control first.');
     const effects=new Set([...tracks.values()].map(t=>t.shape).filter(Boolean));
     if(effects.size>1&&!tracks.has('shape')) return error('Choose an Effect track to switch between effects.');
-    const changes=frames.map((frame,i)=>{
-      const patch={};
-      for(const [key,track] of tracks) {
-        const value=trackValue(track,i,frames.length);
-        if(track.swatch===undefined) patch[key]=value;
-        else (patch.swatches??=[]).push([track.swatch,value]);
-      }
-      if(effects.size) patch.shape??=[...effects][0];
-      if('sizeDepth' in patch || 'sizeDirection' in patch) patch.size3D??=true;
-      if('sizeBorderColor' in patch) patch.sizeBorder??=true;
-      if('mix' in patch) patch.balance??=true;
-      if('paletteCount' in patch) patch.paletteSource??='image';
-      if('paletteSource' in patch || 'balance' in patch || patch.swatches) patch.mode??='palette';
-      if('tint' in patch) patch.mode??='tint';
-      return patch;
-    });
     dialog.close();
-    apply(frames,changes);
+    save(frames,tracks);
   };
 }
