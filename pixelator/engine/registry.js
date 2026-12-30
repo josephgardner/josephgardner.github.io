@@ -1,0 +1,25 @@
+import {liquid} from '../modules/liquid.js';
+import {applyColor} from '../modules/color.js';
+import {traceRegions,smoothRegions} from '../modules/smoothing.js';
+
+// Existing controls retain their layout; new shape modules supply their own parameter descriptors.
+export const colorFeature={
+  id:'color', process:applyColor,
+  parameters:{
+    mode:{type:'select',default:'original'},
+    balance:{type:'checkbox',default:false},
+    mix:{type:'range',default:65},
+    tint:{type:'color',default:'#e7a879'},
+    mono:{type:'toggle',default:false},
+    invert:{type:'toggle',default:false}
+  }
+};
+export const shapes=[
+  {id:'pixels',label:'Pixels',parameters:{}},
+  {id:'smooth',label:'Smooth Shapes',output:'vector',prepare:traceRegions,process:smoothRegions,
+   parameters:{smoothing:{label:'Smoothing',type:'range',min:0,max:100,default:100,unit:'%'}}},
+  {id:'liquid',label:'Color Blobs',output:'raster',prepare:grid=>grid,
+   process:(grid,{flow})=>liquid(grid,{flow,blend:0}),
+   parameters:{flow:{label:'Flow',type:'range',min:0,max:100,default:80,unit:'%'}}}
+];
+export const shapeById=id=>shapes.find(shape=>shape.id===id)||shapes[0];

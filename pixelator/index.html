@@ -33,10 +33,10 @@
 <div id="paletteBox" hidden><label class="check"><input id="usedOnly" type="checkbox"> Show only used colors</label><div id="palette"></div><p id="paletteSummary" class="hint" hidden></p><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Palette balance <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"><span class="range-labels"><span>Original colors</span><span>Equal usage</span></span></label></div>
 <div id="tintBox" hidden><label for="tint">Base color</label><div class="color-editor"><input id="tint" type="color" value="#e7a879"></div></div>
 <div class="effects"><button id="mono" aria-pressed="false">Grayscale</button><button id="invert" aria-pressed="false">Invert</button></div></section>
-<section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas. Shift-click to sample a color.</p></section>
+<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas. Shift-click to sample a color.</p></section>
 </aside>
 </div>
-<footer><span class="footer-version">Pixelator v1.1.0</span><span class="footer-hint">Drop or paste an image to get started.</span><button class="quiet" id="demo">Load sample ↗</button></footer>
+<footer><span class="footer-version">Pixelator v2.0.0-dev.3</span><span class="footer-hint">Drop or paste an image to get started.</span><button class="quiet" id="demo">Load sample ↗</button></footer>
 <p id="notice" role="status"></p>
 </main>
 </body></html>

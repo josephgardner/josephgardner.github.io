@@ -110,3 +110,7 @@ main{margin-block:0;align-self:stretch}
 .footer-version{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:680px){.footer-hint{display:none}}
 @media(max-height:500px){footer{display:flex}}
+
+.feature-control{display:block;margin-top:10px}.feature-control input{display:block;width:100%}.feature-control output{float:right}#svgDownload{margin-top:8px}
+#effectHint:empty{margin:0}
+#effectPalette{padding-left:0;text-decoration:underline}

@@ -1,46 +1,21 @@
+import { hex } from './modules/color.js';
+import { preciseColor } from './ui/color-input.js';
+import { sampleImage, cellRect as rectForCell, drawPixels, drawOutput } from './renderers/canvas.js';
+import { createEngine } from './engine/pipeline.js';
+import { readParameters, mountShapeControls, resetParameters } from './ui/controls.js';
+import { toSVG } from './renderers/svg.js';
 const $ = id => document.getElementById(id);
 const original = $('original');
 const result = $('result');
 const grid = $('grid');
+const effectHint = $('effectHint');
+const effectPalette = $('effectPalette');
 const ctx = result.getContext('2d');
 const edits = new Map();
 const history = [];
-let source, filename, view = 'compare', samples, sampleKey;
+let source, filename, view = 'compare', sampleKey;
 let palette = ['#201b3c', '#514371', '#ac647e', '#ee956c', '#ffdc98'];
 
-const rgb = hex => hex.slice(1).match(/../g).map(value => parseInt(value, 16));
-const hex = channels => '#' + channels.map(value => value.toString(16).padStart(2,'0')).join('');
-function parseColor(value) {
-  const text = value.trim();
-  const h = text.match(/^#?([0-9a-f]{6}|[0-9a-f]{3})$/i);
-  if (h) return '#' + (h[1].length === 3 ? [...h[1]].map(c => c+c).join('') : h[1]).toLowerCase();
-  const match = text.match(/^(?:rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)|(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3}))$/i);
-  if (!match) return null;
-  const channels = (match[1] === undefined ? match.slice(4,7) : match.slice(1,4)).map(Number);
-  return channels.every(n => n <= 255) ? hex(channels) : null;
-}
-function preciseColor(input, onChange) {
-  const field = document.createElement('input');
-  field.type = 'text';
-  field.className = 'color-value';
-  field.value = input.value;
-  field.placeholder = '#RRGGBB or R,G,B';
-  field.setAttribute('aria-label', (input.getAttribute('aria-label') || 'Base color') + ' HEX or RGB');
-  field.autocomplete = 'off';
-  field.autocapitalize = 'off';
-  field.spellcheck = false;
-  input.after(field);
-  const sync = () => { field.value = input.value; field.removeAttribute('aria-invalid'); };
-  input.addEventListener('input', () => { sync(); onChange(); });
-  field.addEventListener('input', () => {
-    const value = parseColor(field.value);
-    field.setAttribute('aria-invalid', String(!value));
-    if (value) { input.value = value; onChange(); }
-  });
-  field.addEventListener('blur', () => { if (parseColor(field.value)) sync(); });
-  field.addEventListener('keydown', e => { if (e.key === 'Enter') field.blur(); });
-  return sync;
-}
 let usedColors = new Set();
 function updateUsedColors() {
   const filter = $('usedOnly').checked;
@@ -53,108 +28,54 @@ function updateUsedColors() {
   $('paletteSummary').hidden = !filter;
   $('paletteSummary').textContent = hidden + ' unused colors hidden. Turn off this setting to edit all colors.';
 }
-const brightness = ([r,g,b]) => .299*r + .587*g + .114*b;
-const distance = (a,b) => a.reduce((sum, value, i) => sum + (value-b[i])**2, 0);
 const size = id => Math.max(1, Math.min(160, Math.floor(Number($(id).value) || 1), id === 'cols' ? (source?.width ?? 160) : (source?.height ?? 160)));
 
-function sample(cols, rows) {
-  // Downsample before reading pixels so large uploads have bounded preview work.
-  const small = document.createElement('canvas');
-  small.width = cols;
-  small.height = rows;
-  const c = small.getContext('2d');
-  c.imageSmoothingQuality = 'high';
-  c.fillStyle = '#ffffff';
-  c.fillRect(0,0,cols,rows);
-  c.drawImage(source,0,0,cols,rows);
-  const {data} = c.getImageData(0,0,cols,rows);
-  return Array.from({length:cols*rows}, (_, i) => Array.from(data.subarray(i*4,i*4+3)));
+const engine = createEngine(sampleImage);
+let editRevision = 0;
+let currentOutput;
+function cellRect(index,cols,rows) {
+  return rectForCell(index,cols,rows,result.width,result.height);
 }
 
-function paletteColors(colors) {
-  const balancing = $('balance').checked;
-  const mix = balancing ? Number($('mix').value)/100 : 0;
-  if (balancing && mix === 0) return colors;
-  const entries = palette.map(rgb);
-  const counts = entries.map(() => 0);
-  const ranked = colors.map(color => {
-    const options = entries.map((entry, index) => ({index, cost: distance(color, entry)})).sort((a,b) => a.cost-b.cost);
-    counts[options[0].index]++;
-    return options;
-  });
-  if (!mix) return ranked.map(options => entries[options[0].index]);
-  const targets = counts.map(count => count*(1-mix) + colors.length/entries.length*mix);
-  const quotas = targets.map(Math.floor);
-  const remainder = colors.length - quotas.reduce((a,b) => a+b,0);
-  targets.map((target,i) => ({i, fraction:target-quotas[i]}))
-    .sort((a,b) => b.fraction-a.fraction).slice(0,remainder).forEach(({i}) => quotas[i]++);
-  const assignments = ranked.map(options => options[0].index);
-  const deficits = quotas.map((quota, index) => quota - counts[index]);
-  // In the desktop algorithm, only initially overfull colors can donate cells.
-  // Sort candidates for each recipient once, then select the cheapest legal move.
-  const candidates = deficits.map((deficit, target) => {
-    if (deficit <= 0) return [];
-    return ranked.flatMap((options, cell) => {
-      const original = options[0];
-      if (deficits[original.index] >= 0) return [];
-      const cost = options.find(option => option.index === target).cost - original.cost;
-      return [{ cell, cost, donor: original.index, target }];
-    }).sort((a, b) => a.cost - b.cost || a.cell - b.cell);
-  });
-  const offsets = candidates.map(() => 0);
-  while (true) {
-    let best;
-    candidates.forEach((options, target) => {
-      if (deficits[target] <= 0) return;
-      while (offsets[target] < options.length) {
-        const candidate = options[offsets[target]];
-        if (deficits[candidate.donor] < 0 && assignments[candidate.cell] === candidate.donor) break;
-        offsets[target]++;
-      }
-      const next = options[offsets[target]];
-      if (next && (!best || next.cost < best.cost ||
-          (next.cost === best.cost && next.cell < best.cell))) best = next;
-    });
-    if (!best) break;
-    assignments[best.cell] = best.target;
-    deficits[best.target]--;
-    deficits[best.donor]++;
+function hasFewMatchingNeighbors({cols, rows, rgb}) {
+  const neighborPairs = rows * (cols - 1) + cols * (rows - 1);
+  if (!neighborPairs) return false;
+  const matches = (a, b) => rgb[a] === rgb[b] && rgb[a + 1] === rgb[b + 1] && rgb[a + 2] === rgb[b + 2];
+  let matchingPairs = 0;
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < cols; x++) {
+      const offset = (y * cols + x) * 3;
+      if (x > 0 && matches(offset, offset - 3)) matchingPairs++;
+      if (y > 0 && matches(offset, offset - cols * 3)) matchingPairs++;
+    }
   }
-  return assignments.map(index => entries[index]);
-}
-
-function cellRect(index, cols, rows) {
-  const x = index % cols, y = Math.floor(index / cols);
-  const left = Math.floor(x * result.width / cols), top = Math.floor(y * result.height / rows);
-  return [left, top, Math.floor((x+1)*result.width/cols)-left, Math.floor((y+1)*result.height/rows)-top];
+  return matchingPairs / neighborPairs < 0.1;
 }
 
 function render() {
   if (!source) return;
-  const cols = size('cols'), rows = size('rows');
-  const key = `${cols}×${rows}`;
-  if (sampleKey !== key) {
-    samples = sample(cols,rows);
-    sampleKey = key;
-    edits.clear();
-    history.length = 0;
-    drawGrid(cols, rows);
+  const cols=size('cols'), rows=size('rows');
+  const key=`${cols}×${rows}`;
+  if (sampleKey!==key) {
+    sampleKey=key; edits.clear(); history.length=0; editRevision++;
+    drawGrid(cols,rows);
   }
-  const mode = $('mode').value;
-  const tint = rgb($('tint').value);
-  const colors = mode === 'palette' ? paletteColors(samples) : samples;
-  usedColors = new Set();
-  colors.forEach((color,i) => {
-    if (mode === 'tint') color = tint.map(value => Math.round(value * brightness(color)/255));
-    if (active('mono')) color = color.map(() => Math.round(brightness(color)));
-    if (active('invert')) color = color.map(value => 255-value);
-    ctx.fillStyle = edits.get(i) ?? hex(color);
-    usedColors.add(edits.get(i) ?? hex(color));
-    ctx.fillRect(...cellRect(i, cols, rows));
-  });
+  const params=readParameters();
+  currentOutput=engine.run({source,cols,rows,params:{...params,palette},edits,editRevision});
+  let hint = '';
+  if ((params.shape === 'smooth' || params.shape === 'liquid') && hasFewMatchingNeighbors(currentOutput.grid)) {
+    hint = params.mode === 'palette'
+      ? 'Few neighboring cells share a color. Try fewer palette colors.'
+      : 'Few neighboring cells share a color.';
+  }
+  if (effectHint.textContent !== hint) effectHint.textContent = hint;
+  effectPalette.hidden = !hint || params.mode === 'palette';
+  drawOutput(result,currentOutput);
+  usedColors=currentOutput.usedColors;
   updateUsedColors();
-  $('dimensions').textContent = `${key} cells · ${source.width} × ${source.height} px`;
-  $('undo').disabled = history.length === 0;
+  $('dimensions').textContent=`${key} cells · ${source.width} × ${source.height} px`;
+  $('undo').disabled=history.length===0;
+  $('svgDownload').hidden=!currentOutput.scene;
 }
 
 function drawGrid(cols, rows) {
@@ -166,7 +87,7 @@ function drawGrid(cols, rows) {
   for (let y=1; y<rows; y++) c.fillRect(0,Math.floor(y*grid.height/rows),grid.width,thickness);
 }
 
-function load(image, name) {
+function load(image, name, initialView = 'compare') {
   source = image;
   filename = name;
   for (const canvas of [original,result,grid]) {
@@ -177,10 +98,11 @@ function load(image, name) {
   original.getContext('2d').drawImage(image,0,0);
   $('filename').textContent = name;
   sampleKey = undefined;
+  engine.clear();
   $('cols').value = Math.min(48,image.width);
   $('rows').value = Math.max(1,Math.min(160,image.height,Math.round(Number($('cols').value)*image.height/image.width)));
   press('paint',false);
-  setView('compare');
+  setView(initialView);
   render();
 }
 
@@ -258,6 +180,12 @@ const syncTint = preciseColor($('tint'), settings);
 const syncBrush = preciseColor($('brush'), () => {});
 $('usedOnly').onchange = updateUsedColors;
 for (const id of ['mode','balance','mix','showGrid']) $(id).addEventListener('input',settings);
+effectPalette.onclick = () => {
+  const mode = $('mode');
+  mode.value = 'palette';
+  settings();
+  mode.focus();
+};
 for (const id of ['cols','rows']) {
   $(id).addEventListener('input', () => { if ($(id).valueAsNumber >= 1) render(); });
   $(id).addEventListener('change', () => { $(id).value = size(id); render(); });
@@ -295,6 +223,8 @@ function paint(e) {
   }
   if (!stroke.has(i)) stroke.set(i,edits.get(i));
   edits.set(i,$('brush').value);
+  editRevision++;
+  if (readParameters().shape !== 'pixels') { render(); return; }
   ctx.fillStyle = $('brush').value;
   ctx.fillRect(...cell);
 }
@@ -308,10 +238,11 @@ result.onpointermove = e => { if (stroke && result.hasPointerCapture(e.pointerId
 result.onlostpointercapture = () => {
   if (stroke?.size) history.push(stroke);
   stroke = undefined;
-  if ($('usedOnly').checked) render();
+  render();
   $('undo').disabled = history.length === 0;
 };
 $('undo').onclick = () => {
+  editRevision++;
   for (const [index,color] of history.pop()) {
     if (color === undefined) edits.delete(index);
     else edits.set(index,color);
@@ -353,6 +284,7 @@ document.addEventListener('paste', e => {
 $('download').onclick = () => {
   if (!source) return;
   const name = filename.replace(/\.[^.]+$/, '');
+  render();
   result.toBlob(blob => {
     if (!blob) { announce('Could not export this image.'); return; }
     const url = URL.createObjectURL(blob);
@@ -363,14 +295,19 @@ $('download').onclick = () => {
     setTimeout(() => URL.revokeObjectURL(url),1000);
   });
 };
+$('svgDownload').onclick = () => {
+  render();
+  if (!currentOutput?.scene) return;
+  const url=URL.createObjectURL(new Blob([toSVG(currentOutput.scene,result.width,result.height)],{type:'image/svg+xml'}));
+  const link=document.createElement('a'); link.href=url; link.download=filename.replace(/\.[^.]+$/,'')+'-smooth.svg'; link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 $('reset').onclick = () => {
   if (!source) return;
-  for (const id of ['mono','invert','paint']) press(id,false);
-  for (const id of ['showGrid','balance','usedOnly']) $(id).checked = false;
-  $('mode').value = 'original';
-  $('mix').value = 65;
+  press('paint',false);
+  for (const id of ['showGrid','usedOnly']) $(id).checked = false;
+  resetParameters();
   $('brush').value = '#fbc383';
-  $('tint').value = '#e7a879';
   syncBrush(); syncTint();
   palette = ['#201b3c', '#514371', '#ac647e', '#ee956c', '#ffdc98'];
   paletteUI();
@@ -381,24 +318,34 @@ $('reset').onclick = () => {
 };
 const landscape = new Image();
 landscape.src = './landscape.jpg';
-$('demo').onclick = async () => {
+async function loadSample(initialView = 'compare') {
   const sequence = ++importSequence;
   announce('');
   try {
     await landscape.decode();
-    if (sequence === importSequence) load(landscape, 'Yuanyang at sunset');
+    if (sequence === importSequence) load(landscape, 'Yuanyang at sunset', initialView);
   } catch {
     if (sequence === importSequence) announce('Could not load the sample photo.');
   }
-};
+}
+$('demo').onclick = () => loadSample();
 $('settingsToggle').onclick = () => {
   const toggle = $('settingsToggle');
   const expanded = toggle.getAttribute('aria-expanded') === 'true';
   toggle.setAttribute('aria-expanded', !expanded);
   toggle.querySelector('span').textContent = expanded ? '+' : '−';
 };
+mountShapeControls($('shapeControls'),render);
 paletteUI();
-$('demo').click();
+const demo = new URLSearchParams(location.search).get('demo');
+const showEffectDemo = demo === 'blobs' || demo === 'smooth';
+if (showEffectDemo) {
+  $('mode').value = 'palette';
+  settings();
+  $('shape').value = demo === 'smooth' ? 'smooth' : 'liquid';
+  $('shape').dispatchEvent(new Event('change'));
+}
+loadSample(showEffectDemo ? 'pixelated' : 'compare');
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
