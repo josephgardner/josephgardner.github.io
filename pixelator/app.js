@@ -275,7 +275,7 @@ function applyGroupSettings(cols,rows,params,reset) {
   const changed = Object.entries(params).filter(([key,value]) => reset || prev.params[key] !== value);
   const patch = Object.fromEntries(changed);
   if ('tint' in patch || 'balance' in patch || 'mix' in patch) patch.mode = params.mode;
-  if ('flow' in patch || 'smoothing' in patch) patch.shape = params.shape;
+  if ('flow' in patch || 'smoothing' in patch || 'sizeVariation' in patch || 'sizeSeed' in patch) patch.shape = params.shape;
   const updatePalette = reset || paletteSource.value !== prev.choice ||
     requestedPaletteSize !== prev.requestedPaletteSize || editedPalette !== prev.editedPalette ||
     (params.mode === 'palette' && patch.mode === 'palette');
@@ -677,7 +677,7 @@ $('svgDownload').onclick = () => {
   render();
   if (!currentOutput?.scene) return;
   const url=URL.createObjectURL(new Blob([toSVG(currentOutput.scene,result.width,result.height)],{type:'image/svg+xml'}));
-  const link=document.createElement('a'); link.href=url; link.download=filename.replace(/\.[^.]+$/,'')+'-smooth.svg'; link.click();
+  const link=document.createElement('a'); link.href=url; link.download=filename.replace(/\.[^.]+$/,'')+'-'+readParameters().shape+'.svg'; link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 $('reset').onclick = () => {
@@ -739,7 +739,7 @@ $('settingsToggle').onclick = () => {
   const toggle = $('settingsToggle');
   const expanded = toggle.getAttribute('aria-expanded') === 'true';
   toggle.setAttribute('aria-expanded', !expanded);
-  toggle.querySelector('span').textContent = expanded ? '+' : '−';
+  toggle.querySelector('span').textContent = expanded ? 'Adjustments' : 'Close adjustments';
 };
 mountShapeControls($('shapeControls'),render);
 const demo = new URLSearchParams(location.search).get('demo');

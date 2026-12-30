@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#141416">
 <meta name="description" content="Turn your images into pixel art with a live comparison, custom palettes and cell painting.">
 <title>Pixelator — Pixel Art Studio</title>
-<link rel="icon" href="./logo.webp" type="image/webp">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <link rel="stylesheet" href="./style.css">
 <script type="module" src="./app.js"></script>
 </head>
@@ -55,10 +55,15 @@
 <span id="playPosition"></span>
 </div><span id="filename"></span><span id="dimensions"></span></div>
 </section>
-<button id="settingsToggle" aria-controls="settings" aria-expanded="false">Adjustments <span aria-hidden="true">+</span></button>
+<button id="settingsToggle" aria-controls="settings" aria-expanded="false">
+  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+    <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+  </svg>
+  <span>Adjustments</span>
+</button>
 <aside id="settings" class="settings" aria-label="Editing controls">
 <div class="panelbar"><strong>Adjustments</strong><button class="quiet" id="reset">Reset</button></div>
-<section><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
+<section class="grid-size"><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
 <section id="animation" hidden><div class="frame-heading"><h2>Frames <span id="selectionCount"></span></h2>
 <button id="selectAll">Select all</button></div><div id="frames" title="↑ ↓ Select frame · Shift + ↑ ↓ Add to selection"></div></section>
 <section><h2>Color</h2><label class="mode">Color mode<select id="mode"><option value="original">Original colors</option><option value="palette">Custom palette</option><option value="tint">Base color</option></select></label>
@@ -78,7 +83,7 @@
 <label class="check"><input id="usedOnly" type="checkbox"> Show only used colors</label><div id="palette"></div><p id="paletteSummary" class="hint" hidden></p><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Palette balance <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"><span class="range-labels"><span>Original colors</span><span>Equal usage</span></span></label></div>
 <div id="tintBox" hidden><label for="tint">Base color</label><div class="color-editor"><input id="tint" type="color" value="#e7a879"></div></div>
 <div class="effects"><button id="mono" aria-pressed="false">Grayscale</button><button id="invert" aria-pressed="false">Invert</button></div></section>
-<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas. Shift-click to sample a color.</p></section>
+<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
 <small class="mobile-credit">Created by Miles Gardner · v2.0.0-dev.4</small>
 </aside>
 </div>

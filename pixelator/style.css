@@ -45,8 +45,17 @@ header{border-bottom:1px solid var(--line)}.bar,main{width:min(1440px,100% - 80p
   .tag{top:7px;padding:4px;font-size:9px}
   .before{left:7px}
   .after{right:7px}
-  #settingsToggle{display:flex;align-items:center;justify-content:space-between;min-height:44px;text-align:left}
-  #settingsToggle span{color:var(--accent);font-size:20px}
+  #settingsToggle {
+    display:flex;align-items:center;justify-content:center;gap:9px;
+    min-height:48px;background:var(--accent);color:#231711;border:0;
+    font-size:16px;font-weight:700;border-radius:10px
+  }
+  #settingsToggle::after {
+    content:"";width:8px;height:8px;border:solid currentColor;border-width:2px 2px 0 0;
+    transform:translateY(2px) rotate(-45deg);margin-left:4px
+  }
+  #settingsToggle[aria-expanded=true]::after {transform:translateY(-2px) rotate(135deg)}
+  #settingsToggle:active {background:#ffd4ac}
   #settingsToggle[aria-expanded=false]+.settings{display:none}
   .settings button,.settings select,.settings input[type=number],
   .settings input[type=color],.settings .check{min-height:44px}
@@ -69,7 +78,7 @@ main{min-height:0;display:grid;grid-template-rows:minmax(0,1fr);position:relativ
 #notice:not(:empty){position:absolute;z-index:4;bottom:52px;left:8px;max-width:calc(100% - 16px);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:8px 12px;pointer-events:none}
 @media(max-width:680px){
   .workspace{position:relative;grid-template-rows:minmax(0,1fr) auto}
-  .settings{position:absolute;z-index:3;inset-inline:0;bottom:53px;max-height:calc(100% - 53px);box-shadow:0 -8px 28px #0008}
+  .settings{position:absolute;z-index:3;inset-inline:0;bottom:57px;max-height:calc(100% - 57px);box-shadow:0 -8px 28px #0008}
   .status{padding-block:5px}
 }
 @media(max-height:500px){
@@ -217,4 +226,18 @@ main{margin-block:0;align-self:stretch}
   .sample-picker {font-size:12px;padding:0 2px}
   .bar .actions button {padding-inline:6px;gap:4px}
   .actions #open svg {display:none}
+}
+
+@media (max-width:680px) {
+  .settings {grid-template-columns:minmax(0,1fr);align-content:start}
+  .grid-size {display:grid;grid-template-columns:1fr auto;align-items:center}
+  .grid-size .fields {grid-column:1/-1}
+  .grid-size .check {grid-area:1/2;margin:0}
+  .grid-size h2 {margin:0}
+  .keyboard-tip {display:none}
+  .settings section {padding-block:7px}
+  #shapeControls {display:flex;flex-wrap:wrap;column-gap:16px}
+  #shapeControls label:first-child {width:100%}
+  .feature-control {flex:1;min-width:0}
+  .feature-control input {margin-inline:0}
 }

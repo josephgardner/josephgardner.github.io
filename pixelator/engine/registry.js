@@ -1,3 +1,4 @@
+import {randomSizes} from '../modules/random-sizes.js';
 import {liquid} from '../modules/liquid.js';
 import {applyColor} from '../modules/color.js';
 import {traceRegions,smoothRegions} from '../modules/smoothing.js';
@@ -20,6 +21,11 @@ export const shapes=[
    parameters:{smoothing:{label:'Smoothing',type:'range',min:0,max:100,default:100,unit:'%'}}},
   {id:'liquid',label:'Color Blobs',output:'raster',prepare:grid=>grid,
    process:(grid,{flow})=>liquid(grid,{flow,blend:0}),
-   parameters:{flow:{label:'Flow',type:'range',min:0,max:100,default:80,unit:'%'}}}
+   parameters:{flow:{label:'Flow',type:'range',min:0,max:100,default:80,unit:'%'}}},
+  {id:'random-sizes',label:'Random Sizes',output:'vector',prepare:grid=>grid,process:randomSizes,
+   parameters:{
+     sizeVariation:{label:'Variation',type:'range',min:0,max:100,default:70,unit:'%'},
+     sizeSeed:{label:'Seed',type:'range',min:1,max:100,default:1}
+   }}
 ];
 export const shapeById=id=>shapes.find(shape=>shape.id===id)||shapes[0];
