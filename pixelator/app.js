@@ -1055,3 +1055,7 @@ mountAutomation(()=>{stopPreview();return targets();},(frames,changes)=>{
   selectFrame(selectedFrame,true);
   syncSelection();
 });
+
+for (const button of document.querySelectorAll('.release-link')) {
+  button.onclick=()=>$('whatsNew').showModal();
+}

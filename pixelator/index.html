@@ -12,9 +12,9 @@
 </head>
 <body>
 <header><div class="bar">
-<div class="brand" title="Pixelator v2.0.0-dev.5">
+<div class="brand" title="Pixelator v2.0.0-dev.6">
 <a href="./" aria-label="Pixelator home"><img class="mark" src="./favicon.svg" alt=""></a>
-<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><a class="release-link" href="https://github.com/josephgardner/pixelator/releases/tag/v2.0.0-dev.5" target="_blank" rel="noopener noreferrer" title="What’s new in Pixelator">v2.0.0-dev.5</a></span>
+<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.6</button></span>
 <small class="credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
 <svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a></small></div></div>
@@ -105,7 +105,7 @@
 <section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
 <small class="credit mobile-credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
-<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <a class="release-link" href="https://github.com/josephgardner/pixelator/releases/tag/v2.0.0-dev.5" target="_blank" rel="noopener noreferrer" title="What’s new in Pixelator">v2.0.0-dev.5</a></small>
+<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.6</button></small>
 </aside>
 </div>
 <p id="notice" role="status"></p>
@@ -132,5 +132,28 @@
 <div class="dialog-actions"><button id="importPalette">Import JSON</button><button id="exportPalette">Export JSON</button><button id="closeLibrary">Done</button></div>
 <input type="file" id="paletteFile" accept=".json,application/json" hidden>
 <p id="libraryError" role="alert"></p>
+</dialog>
+<dialog id="whatsNew" aria-labelledby="notesTitle">
+<form method="dialog"><h2 id="notesTitle">What’s new in Pixelator</h2><button>Close</button></form>
+<!-- releases -->
+<section><small>v2.0.0-dev.6 · 2026-12-30</small><h3>In-app release notes · Prerelease</h3>
+<ul><li>Select the version number to read what’s new without leaving Pixelator or signing in.</li></ul></section>
+<section><small>v2.0.0-dev.5 · 2026-12-30</small><h3>Undo and Redo · Prerelease</h3>
+<ul><li>Undo and redo up to 50 edits in the current document, including painting, resizing, palette changes, GIF frame edits and automation. A group edit takes one undo step.</li>
+<li>Use the buttons at the top of Adjustments or press ⌘Z on Mac or Ctrl+Z on Windows and Linux. Hold Shift with the shortcut to redo.</li>
+<li>Click the version number to read the release notes.</li></ul></section>
+<section><small>v2.0.0-dev.4 · 2026-12-30</small><h3>GIF editing, automation and new effects · Prerelease</h3>
+<ul><li>Create a GIF from still images or edit an existing GIF. Add, duplicate, reorder and delete frames, adjust timing, and export the animation.</li>
+<li>Apply changes across selected frames with Automate. Step through grid sizes or effect settings, fade between colors, or switch effects midway.</li>
+<li>Try Smooth Shapes, Color Blobs and Random Sizes. Random Sizes supports shaded 3D faces, three directions and optional borders. Export vector effects as SVG.</li>
+<li>Extract a palette from an image or generate one with Feeling lucky. Share colors across frames or give each frame its own palette. Save palettes in the browser or transfer them as JSON.</li>
+<li>Preview animations with playback controls and faster Color Blobs rendering. On mobile, open Adjustments from the bottom of the editor.</li></ul></section>
+<section><small>v1.1.0 · 2026-12-29</small><h3>Precise color editing</h3>
+<ul><li>Enter hex or RGB values for palette colors, tint and the paint brush.</li>
+<li>Filter the palette to show only colors used in the image.</li></ul></section>
+<section><small>v1.0.0 · 2026-12-29</small><h3>First browser release</h3>
+<ul><li>Import an image, adjust the pixel grid, change colors and paint individual cells.</li>
+<li>Compare the original with the result using the split view and export a PNG.</li></ul></section>
+<!-- end releases -->
 </dialog>
 </body></html>
