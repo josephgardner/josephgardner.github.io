@@ -21,7 +21,7 @@ export function decodeGif(bytes) {
     image.width = width;
     image.height = height;
     image.getContext('2d').putImageData(pixels, 0, 0);
-    frames.push({image, delay: delay * 10, edits: new Map(), history: []});
+    frames.push({image, delay: delay * 10, edits: new Map()});
     if (previous) pixels.data.set(previous);
     if (disposal === 2) {
       for (let row = y; row < y + info.height; row++) {

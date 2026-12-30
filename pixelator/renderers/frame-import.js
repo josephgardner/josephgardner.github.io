@@ -24,7 +24,7 @@ export async function importStills(files, existing) {
       const scale=Math.min(width/bitmap.width,height/bitmap.height);
       const w=bitmap.width*scale,h=bitmap.height*scale;
       image.getContext('2d').drawImage(bitmap,(width-w)/2,(height-h)/2,w,h);
-      frames.push({image,delay:100,edits:new Map(),history:[]});
+      frames.push({image,delay:100,edits:new Map()});
     } finally { bitmap.close(); }
   }
   return frames;

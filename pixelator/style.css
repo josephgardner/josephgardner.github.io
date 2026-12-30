@@ -326,3 +326,10 @@ dialog button {font-size:13px}
   #animation .frame-tools:has(#deleteFrames) {grid-template-columns:1fr 1fr 40px 40px auto}
   #addFrames,#duplicateFrame,#deleteFrames {grid-column:auto}
 }
+.settings .panelbar {position:sticky;top:0;z-index:2;background:var(--panel);padding-inline:10px}
+.history-tools {display:flex;gap:4px}
+.history-tools button {font-size:12px;padding:5px 7px}
+@media(min-width:681px) and (max-width:860px) {
+  .settings .panelbar {flex-wrap:wrap}
+}
+.release-link:is(:hover,:focus-visible) {text-decoration:underline;color:var(--accent)}

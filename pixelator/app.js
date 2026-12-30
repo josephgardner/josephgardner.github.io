@@ -23,7 +23,94 @@ const ctx = result.getContext('2d');
 let animation, selectedFrame;
 const selection = new Set();
 let edits = new Map();
-let history = [];
+// History stores only frames touched by an edit. Images and immutable parameter
+// objects are shared. Paint maps are copied only for strokes and grid changes.
+const past=[], future=[];
+let still={}, restoring=false, gesture;
+function updateHistory() {
+  $('undo').disabled=!past.length;
+  $('redo').disabled=!future.length;
+}
+function snapshot(scope) {
+  const states=scope.frames.map(frame=>{
+    const {cols,rows,params,editedPalette,requestedPaletteSize,choice,delay,edits}=frame;
+    const state={cols,rows,params,editedPalette,requestedPaletteSize,choice,delay};
+    if(scope.paint) state.edits=new Map(edits);
+    return [frame,state];
+  });
+  return {scope,states,order:scope.order && [...animation.frames],
+    current:selectedFrame,checked:[...selection]};
+}
+function remember({paint=false,order=false,continuous=false}={}) {
+  if(restoring) return;
+  if(continuous && gesture && past.at(-1)?.gesture===gesture) return;
+  const frames=order ? [] : animation ? targets() : [still];
+  const entry=snapshot({frames,paint,order});
+  if(continuous) entry.gesture=gesture;
+  past.push(entry);
+  if(past.length>50) past.shift();
+  future.length=0;
+  updateHistory();
+}
+function travel(from,to) {
+  if(!from.length || stroke) return;
+  stopPreview();
+  gesture=undefined;
+  const entry=from.pop();
+  to.push(snapshot(entry.scope));
+  restoring=true;
+  try {
+    if(entry.order) {
+      pendingThumbnails.clear();
+      previewCache.clear();
+      animation.frames=entry.order;
+      $('frames').replaceChildren();
+      mountFrames(animation);
+      for(const frame of animation.frames) queueThumbnail(frame);
+    }
+    for(const [frame,state] of entry.states) {
+      Object.assign(frame,state);
+      if(animation) {
+        setDelay(frame,state.delay);
+        queueThumbnail(frame);
+      }
+    }
+    if(animation) {
+      selection.clear();
+      for(const frame of entry.checked) selection.add(frame);
+      selectFrame(entry.current,true);
+      syncSelection();
+      selectedFrame.button.scrollIntoView({block:'nearest'});
+    } else {
+      editRevision++;
+      restoreControls(still);
+    }
+  } finally {
+    restoring=false;
+    updateHistory();
+  }
+}
+$('undo').onclick=()=>travel(past,future);
+$('redo').onclick=()=>travel(future,past);
+document.addEventListener('keydown',event=>{
+  if(!(event.metaKey||event.ctrlKey) || event.altKey || event.key.toLowerCase()!=='z') return;
+  if(document.querySelector('dialog[open]') || event.target.isContentEditable ||
+     event.target.matches('textarea,input[type=text]')) return;
+  event.preventDefault();
+  if(event.shiftKey) travel(future,past);
+  else travel(past,future);
+});
+// Consecutive input events in one slider drag or typing session form one edit.
+$('settings').addEventListener('input',event=>{
+  const input=event.target;
+  if(input.matches('input[type=range],input[type=number],input[type=color],input[type=text]')) {
+    if(gesture?.input!==input) gesture={input};
+  } else gesture=undefined;
+},true);
+for(const type of ['change','focusout','pointerdown']) {
+  $('settings').addEventListener(type,()=>{gesture=undefined;},true);
+}
+
 let source, filename, view = 'compare', sampleKey;
 let palette = PALETTE_PRESETS.sunset;
 let palettePixels, editedPalette;
@@ -70,11 +157,18 @@ function render(resetGroup = false) {
   if (!source) return;
   const cols=size('cols'), rows=size('rows');
   const key=`${cols}×${rows}`;
+  const params=readParameters();
+  const model=selectedFrame ?? still;
+  const resized=sampleKey!==key;
+  if(model.params && !restoring && (resized || resetGroup===true ||
+    model.choice!==paletteSource.value || model.requestedPaletteSize!==requestedPaletteSize ||
+    model.editedPalette!==editedPalette || Object.keys(params).some(k=>params[k]!==model.params[k]))) {
+    remember({paint:resized || resetGroup===true,continuous:true});
+  }
   if (sampleKey!==key) {
-    sampleKey=key; edits.clear(); history.length=0; editRevision++;
+    sampleKey=key; edits.clear(); editRevision++;
     drawGrid(cols,rows);
   }
-  const params=readParameters();
   currentOutput=engine.run({source,cols,rows,params:{...params,palette},edits,editRevision});
   let hint = '';
   if ((params.shape === 'smooth' || params.shape === 'liquid') && hasFewMatchingNeighbors(currentOutput.grid)) {
@@ -86,7 +180,7 @@ function render(resetGroup = false) {
   effectPalette.hidden = !hint || params.mode === 'palette';
   drawOutput(result,currentOutput);
   if (selectedFrame) {
-    if (selection.size > 1) applyGroupSettings(cols,rows,params,resetGroup === true);
+    if (!restoring && selection.size > 1) applyGroupSettings(cols,rows,params,resetGroup === true);
     Object.assign(selectedFrame, {
       cols, rows, params: {...params,palette}, editedPalette, requestedPaletteSize,
       choice: paletteSource.value
@@ -97,7 +191,8 @@ function render(resetGroup = false) {
   usedColors=currentOutput.usedColors;
   updateUsedColors();
   $('dimensions').textContent=`${key} cells · ${source.width} × ${source.height} px`;
-  $('undo').disabled=history.length===0;
+  if(!selectedFrame) Object.assign(still,{cols,rows,params:{...params,palette},edits,editedPalette,
+    requestedPaletteSize,choice:paletteSource.value});
   $('svgDownload').hidden=!currentOutput.scene;
 }
 
@@ -119,7 +214,9 @@ function load(image, name, initialView = 'compare', gif) {
   animation = gif;
   selectedFrame = gif?.frames[0];
   edits = selectedFrame?.edits ?? new Map();
-  history = selectedFrame?.history ?? [];
+  still={};
+  past.length=future.length=0;
+  updateHistory();
   $('animation').hidden = !gif;
   $('frames').replaceChildren();
   $('download').querySelector('.action-detail').textContent = gif ? ' GIF' : ' PNG';
@@ -310,7 +407,6 @@ function applyGroupSettings(cols,rows,params,reset) {
       if (reset || cols !== prev.cols) frame.cols = cols;
       if (reset || rows !== prev.rows) frame.rows = rows;
       frame.edits.clear();
-      frame.history.length = 0;
     }
     if (updatePalette) {
       frame.params.mode = params.mode;
@@ -351,6 +447,7 @@ $('selectAll').onclick = () => {
 function mountFrames(gif) {
   gif.frames.forEach((frame,index) => {
     if (frame.button) {
+      frame.button.setAttribute('aria-pressed',frame===selectedFrame);
       frame.button.childNodes[1].textContent='Frame '+(index+1);
       frame.checkbox.setAttribute('aria-label','Select frame '+(index+1));
       $('frames').append(frame.button.parentElement);
@@ -397,10 +494,14 @@ function selectFrame(frame,force=false) {
   selectedFrame = frame;
   frame.button.setAttribute('aria-pressed',true);
   source = frame.image;
-  edits = frame.edits;
-  history = frame.history;
+
   original.getContext('2d').clearRect(0,0,source.width,source.height);
   original.getContext('2d').drawImage(source,0,0);
+  restoreControls(frame);
+}
+
+function restoreControls(frame) {
+  edits=frame.edits;
   $('cols').value = frame.cols;
   $('rows').value = frame.rows;
   sampleKey = frame.cols + '×' + frame.rows;
@@ -586,7 +687,8 @@ function paint(e) {
     syncBrush();
     return;
   }
-  if (!stroke.has(i)) stroke.set(i,edits.get(i));
+  if (!stroke.size) remember({paint:true});
+  stroke.add(i);
   edits.set(i,$('brush').value);
   editRevision++;
   if (readParameters().shape !== 'pixels') { render(); return; }
@@ -595,42 +697,25 @@ function paint(e) {
 }
 result.onpointerdown = e => {
   if (!active('paint') || e.button !== 0) return;
-  stroke = new Map();
+  stroke = new Set();
   result.setPointerCapture(e.pointerId);
   paint(e);
 };
 result.onpointermove = e => { if (stroke && result.hasPointerCapture(e.pointerId)) paint(e); };
 result.onlostpointercapture = () => {
   if (stroke?.size) {
-    history.push(stroke);
     for (const frame of selection) {
       if (frame === selectedFrame) continue;
-      const changes = new Map();
       for (const index of stroke.keys()) {
         const x = (index % selectedFrame.cols + 0.5) / selectedFrame.cols;
         const y = (Math.floor(index / selectedFrame.cols) + 0.5) / selectedFrame.rows;
         const target = Math.floor(y * frame.rows) * frame.cols + Math.floor(x * frame.cols);
-        if (!changes.has(target)) changes.set(target,frame.edits.get(target));
         frame.edits.set(target,edits.get(index));
       }
-      frame.history.push(changes);
       queueThumbnail(frame);
     }
   }
   stroke = undefined;
-  render();
-  $('undo').disabled = history.length === 0;
-};
-$('undo').onclick = () => {
-  editRevision++;
-  const undoFrames = animation ? targets() : [{history,edits}];
-  for (const frame of undoFrames) {
-    for (const [index,color] of frame.history.pop() ?? []) {
-      if (color === undefined) frame.edits.delete(index);
-      else frame.edits.set(index,color);
-    }
-    if (animation && frame !== selectedFrame) queueThumbnail(frame);
-  }
   render();
 };
 
@@ -728,12 +813,10 @@ $('reset').onclick = () => {
   editedPalette = undefined;
   editedPaletteOption.hidden = editedPaletteOption.disabled = true;
   split(48);
-  if (selectedFrame) {
-    sampleKey = undefined;
-    $('cols').value = Math.min(48,source.width);
-    $('rows').value = Math.max(1,Math.min(160,Math.round(size('cols')*source.height/source.width)));
-    selectPalette();
-  } else load(source,filename);
+  sampleKey = undefined;
+  $('cols').value = Math.min(48,source.width);
+  $('rows').value = Math.max(1,Math.min(160,Math.round(size('cols')*source.height/source.width)));
+  selectPalette();
   settings(true);
   announce('');
 };
@@ -840,6 +923,7 @@ $('frameFiles').onchange = async event => {
     if (sequence!==importSequence) return;
     if (existing) {
       checkCapacity(source.width,source.height,existing.frames.length+frames.length);
+      remember({order:true});
       for (const frame of frames) {
         const {cols,rows,params,choice,editedPalette,requestedPaletteSize}=selectedFrame;
         Object.assign(frame,{cols,rows,params:{...params},choice,editedPalette,requestedPaletteSize});
@@ -863,12 +947,14 @@ $('duplicateFrame').onclick = () => {
   catch(error) { return announce(error.message); }
   const {image,cols,rows,params,delay,choice,editedPalette,requestedPaletteSize}=selectedFrame;
   const copy={image,cols,rows,params:{...params},delay,choice,editedPalette,requestedPaletteSize,
-    edits:new Map(edits),history:[]};
+    edits:new Map(edits)};
+  remember({order:true});
   frames.splice(frames.indexOf(selectedFrame)+1,0,copy);
   rebuildFrames(copy);
 };
 function moveFrame(step) {
   const frames=animation.frames,index=frames.indexOf(selectedFrame);
+  remember({order:true});
   frames.splice(index,1);
   frames.splice(index+step,0,selectedFrame);
   rebuildFrames(selectedFrame);
@@ -879,6 +965,7 @@ $('deleteFrames').onclick=()=>{
   const removed=new Set(targets());
   if (removed.size>=animation.frames.length || !confirm('Delete '+removed.size+' frame(s)?')) return;
   const index=animation.frames.indexOf(selectedFrame);
+  remember({order:true});
   animation.frames=animation.frames.filter(f=>!removed.has(f));
   for(const frame of removed) pendingThumbnails.delete(frame);
   rebuildFrames(animation.frames[Math.min(index,animation.frames.length-1)]);
@@ -890,6 +977,7 @@ function setDelay(frame,value) {
 $('delay').onchange=()=>{
   stopPreview();
   if(Number.isFinite($('delay').valueAsNumber)) {
+    remember();
     for(const frame of targets()) setDelay(frame,$('delay').valueAsNumber);
   }
   $('delay').value=selectedFrame.delay;
@@ -924,6 +1012,7 @@ $('luckyDialog').querySelector('form').onsubmit=event=>{
   const choice=event.submitter.value;
   if(choice==='same') return useEditedPalette(randomizedColors());
   if(choice!=='each') return;
+  remember();
   for(const frame of targets()) {
     const colors=randomizedColors(frame.params.palette);
     frame.params={...frame.params,mode:'palette',palette:colors};
@@ -937,6 +1026,7 @@ $('luckyDialog').querySelector('form').onsubmit=event=>{
 };
 
 mountAutomation(()=>{stopPreview();return targets();},(frames,changes)=>{
+  remember({paint:true});
   frames.forEach((frame,i)=>{
     const {cols=frame.cols,rows=frame.rows,delay,paletteCount,paletteSource,swatches,...patch}=changes[i];
     const width=Math.min(cols,frame.image.width),height=Math.min(rows,frame.image.height);
@@ -944,7 +1034,6 @@ mountAutomation(()=>{stopPreview();return targets();},(frames,changes)=>{
       frame.cols=width;
       frame.rows=height;
       frame.edits.clear();
-      frame.history.length=0;
     }
     if(delay!==undefined) setDelay(frame,delay);
     frame.params={...frame.params,...patch};

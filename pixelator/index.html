@@ -12,9 +12,9 @@
 </head>
 <body>
 <header><div class="bar">
-<div class="brand" title="Pixelator v2.0.0-dev.4">
+<div class="brand" title="Pixelator v2.0.0-dev.5">
 <a href="./" aria-label="Pixelator home"><img class="mark" src="./favicon.svg" alt=""></a>
-<div class="brand-name"><a href="./">Pixelator <span class="version">v2.0.0-dev.4</span></a>
+<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><a class="release-link" href="https://github.com/josephgardner/pixelator/releases/tag/v2.0.0-dev.5" target="_blank" rel="noopener noreferrer" title="What’s new in Pixelator">v2.0.0-dev.5</a></span>
 <small class="credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
 <svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a></small></div></div>
@@ -70,7 +70,7 @@
   <span>Adjustments</span>
 </button>
 <aside id="settings" class="settings" aria-label="Editing controls">
-<div class="panelbar"><strong>Adjustments</strong><button class="quiet" id="reset">Reset</button></div>
+<div class="panelbar"><strong>Adjustments</strong><div class="history-tools"><button id="undo" title="Undo (⌘Z / Ctrl+Z)" disabled>Undo</button><button id="redo" title="Redo (⌘⇧Z / Ctrl+Shift+Z)" disabled>Redo</button><button class="quiet" id="reset">Reset</button></div></div>
 <section class="grid-size"><h2>Grid size</h2><div class="fields"><label>Columns<input id="cols" type="number" min="1" max="160" value="48"></label><label>Rows<input id="rows" type="number" min="1" max="160" value="32"></label></div><label class="check"><input id="showGrid" type="checkbox"> Show grid</label></section>
 <section id="animation" hidden><div class="frame-heading"><h2>Frames <span id="selectionCount"></span></h2>
 <button id="selectAll">Select all</button></div><div id="frames" title="↑ ↓ Select frame · Shift + ↑ ↓ Add to selection"></div>
@@ -102,10 +102,10 @@
 <label class="check"><input id="usedOnly" type="checkbox"> Show only used colors</label><div id="palette"></div><p id="paletteSummary" class="hint" hidden></p><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Palette balance <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"><span class="range-labels"><span>Original colors</span><span>Equal usage</span></span></label></div>
 <div id="tintBox" hidden><label for="tint">Base color</label><div class="color-editor"><input id="tint" type="color" value="#e7a879"></div></div>
 <div class="effects"><button id="mono" aria-pressed="false">Grayscale</button><button id="invert" aria-pressed="false">Invert</button></div></section>
-<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button><button id="undo" disabled>Undo</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
+<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
 <small class="credit mobile-credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
-<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · v2.0.0-dev.4</small>
+<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <a class="release-link" href="https://github.com/josephgardner/pixelator/releases/tag/v2.0.0-dev.5" target="_blank" rel="noopener noreferrer" title="What’s new in Pixelator">v2.0.0-dev.5</a></small>
 </aside>
 </div>
 <p id="notice" role="status"></p>
