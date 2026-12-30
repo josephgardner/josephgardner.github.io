@@ -154,6 +154,8 @@ fieldset.grid-axis {min-width:0;border:0;padding:0;margin-inline:0;margin-bottom
   .grid-axis {grid-template-columns:60px minmax(0,1fr) 72px}
 }
 
+#colorModes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+#colorModes button {min-width:0;padding-inline:4px;font-size:13px}
 .palette-options{margin-top:10px}
 #paletteCountField{flex:0 0 70px}
 #paletteExtractionNote:empty{margin:0}

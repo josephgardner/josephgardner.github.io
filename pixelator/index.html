@@ -101,7 +101,12 @@
 <label class="check" id="manualLabel" hidden><input type="checkbox" id="manualView"> Edit without automation</label>
 <p class="hint" id="automatedFields" hidden></p>
 </section>
-<section><h2>Color</h2><label class="mode">Color mode<select id="mode"><option value="original">Original colors</option><option value="palette">Custom palette</option><option value="tint">Base color</option></select></label>
+<section><h2>Color</h2><div id="colorModes" role="group" aria-label="Color mode">
+<button type="button" data-color-mode="original" aria-pressed="true">Original</button>
+<button type="button" data-color-mode="palette" aria-pressed="false">Palette</button>
+<button type="button" data-color-mode="tint" aria-pressed="false">Tint</button>
+</div>
+<input id="mode" type="hidden" value="original">
 <div id="paletteBox" hidden>
 <div class="fields palette-options">
 <label>Palette source<select id="paletteSource">

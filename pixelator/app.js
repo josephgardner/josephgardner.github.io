@@ -721,7 +721,19 @@ function paletteUI() {
   $('add').disabled = palette.length >= MAX_PALETTE_COLORS;
   updateUsedColors();
 }
+const colorModes = [...$('colorModes').querySelectorAll('button')];
+for (const button of colorModes) {
+  button.onclick = () => {
+    $('mode').value = button.dataset.colorMode;
+    settings();
+  };
+}
+
 function syncSettings() {
+  for (const button of colorModes) {
+    button.setAttribute('aria-pressed', button.dataset.colorMode === $('mode').value);
+    button.disabled = $('mode').disabled;
+  }
   $('paletteBox').hidden = $('mode').value !== 'palette';
   $('tintBox').hidden = $('mode').value !== 'tint';
   if (!$('paletteBox').hidden && paletteSource.value === 'image' && !palettePixels && source) selectPalette();
@@ -741,7 +753,7 @@ effectPalette.onclick = () => {
   const mode = $('mode');
   mode.value = 'palette';
   settings();
-  mode.focus();
+  colorModes.find(button => button.dataset.colorMode === 'palette').focus();
 };
 for (const id of ['mono','invert']) $(id).onclick = () => { press(id,!active(id)); commitControls(); };
 function updatePalettePreview() {
