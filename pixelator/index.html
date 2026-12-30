@@ -13,13 +13,29 @@
 <body>
 <header><div class="bar">
 <a class="brand" href="./" aria-label="Pixelator v2.0.0-dev.4, created by Miles Gardner" title="Pixelator v2.0.0-dev.4"><img class="mark" src="./logo.webp" alt=""><span class="brand-name">Pixelator <span class="version">v2.0.0-dev.4</span><small>Created by Miles Gardner</small></span></a>
-<div class="actions"><button id="theme" type="button" aria-label="Dark mode" aria-pressed="true" title="Toggle dark mode">☾</button><label class="sample-picker"><span aria-hidden="true"><span class="action-detail">Load </span>sample ▾</span>
+<div class="actions">
+<button id="theme" type="button" aria-label="Dark mode" aria-pressed="true" title="Toggle dark mode">
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path class="moon" d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"/>
+    <g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g>
+  </svg>
+</button>
+<label class="sample-picker">Samples
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 <select id="demo" aria-label="Load sample">
 <option value="" disabled selected>Load sample</option>
 <option value="photo">Yuanyang at sunset · Photo</option>
 <option value="gif">Sunset sail · GIF</option>
 </select></label>
-<button id="open" title="Choose a file, drop an image on the canvas, or paste from the clipboard">↑ Import<span class="action-detail"> image</span></button><button id="download" class="primary">↓ Export<span class="action-detail"> PNG</span></button><input type="file" id="file" accept="image/*" hidden></div>
+<button id="open" title="Choose a file, drop an image on the canvas, or paste from the clipboard">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+  Import
+</button>
+<button id="download" class="primary">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+  <span>Export<span class="action-detail"> PNG</span></span>
+</button>
+<input type="file" id="file" accept="image/*" hidden></div>
 </div></header>
 <main aria-label="Pixelator editor">
 <div class="workspace">

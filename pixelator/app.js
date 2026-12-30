@@ -116,7 +116,7 @@ function load(image, name, initialView = 'compare', gif) {
   history = selectedFrame?.history ?? [];
   $('animation').hidden = !gif;
   $('frames').replaceChildren();
-  $('download').querySelector('span').textContent = gif ? ' GIF' : ' PNG';
+  $('download').querySelector('.action-detail').textContent = gif ? ' GIF' : ' PNG';
   if (gif) {
     selection.add(selectedFrame);
     mountFrames(gif);
@@ -757,7 +757,6 @@ loadSample(showEffectDemo ? 'pixelated' : 'compare');
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
   press('theme', theme === 'dark');
-  $('theme').textContent = theme === 'dark' ? '☾' : '☀';
 }
 try {
   setTheme(localStorage.getItem('pixelator-theme') === 'light' ? 'light' : 'dark');
