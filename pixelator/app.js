@@ -4,7 +4,7 @@ import {mountLibrary} from './ui/palettes.js';
 import {importStills,checkCapacity} from './renderers/frame-import.js';
 import {shapeById} from './engine/registry.js';
 import { decodeGif, encodeGif } from './renderers/gif.js';
-import { hex } from './modules/color.js';
+import { hex, parseColor } from './modules/color.js';
 import { extractPalette, MAX_PALETTE_COLORS, PALETTE_PRESETS } from './modules/palette.js';
 import { preciseColor } from './ui/color-input.js';
 import { sampleImage, samplePalettePixels, cellRect as rectForCell, drawPixels, drawOutput } from './renderers/canvas.js';
@@ -794,6 +794,7 @@ function renderBrushPalette() {
     button.setAttribute('aria-label','Paint with '+color);
     button.setAttribute('aria-pressed',i===selectedPaletteIndex);
     button.title=color;
+    button.dataset.color=color;
     button.onclick=()=>setBrush(color);
     return button;
   }));
@@ -801,7 +802,7 @@ function renderBrushPalette() {
 $('brush').addEventListener('input',()=>setBrush($('brush').value));
 $('brushHex').addEventListener('input',()=>{
   const value=$('brushHex').value.trim();
-  const parsed=/^#[0-9a-f]{6}$/i.test(value)?value:null;
+  const parsed=parseColor(value);
   if(parsed){brushColor=parsed;$('brush').value=parsed;selectedPaletteIndex=palette.indexOf(parsed);updateBrushSelection();renderBrushPalette();}
 });
 $('brushHex').addEventListener('blur',()=>{$('brushHex').value=brushColor.toUpperCase();});
