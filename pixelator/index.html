@@ -29,22 +29,22 @@
 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
 <select id="demo" aria-label="Load sample">
 <option value="" disabled selected>Load sample</option>
-<option value="koi">Koi pond · Photo</option>
-<option value="toucan">Toucan in daylight · Photo</option>
 <option value="photo">Yuanyang at sunset · Photo</option>
 <option value="gif">Sunset sail · GIF</option>
+<option value="orbit">Planet orbit · GIF</option>
+<option value="comet">Neon comet · GIF</option>
 </select></label>
-<button id="open" title="Choose a file, drop an image on the canvas, or paste from the clipboard">
+<button id="open" title="Choose an image or MP4, drop a file on the canvas, or paste from the clipboard">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
   Import
 </button>
-<button id="createGif">Create a GIF</button>
+<button id="createGif" title="Start a new GIF from images">New GIF</button>
 <input type="file" id="frameFiles" multiple accept="image/*" hidden>
 <button id="download" class="primary">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
   <span>Export<span class="action-detail"> PNG</span></span>
 </button>
-<input type="file" id="file" accept="image/*" hidden></div>
+<input type="file" id="file" accept="image/*,video/mp4,.mp4" hidden></div>
 </div></header>
 <main aria-label="Pixelator editor">
 <div class="workspace">
@@ -52,9 +52,9 @@
 <div class="panelbar"><strong>Canvas</strong><div class="tabs" aria-label="Preview mode"><button data-view="compare" aria-pressed="true">Compare</button><button data-view="original" aria-pressed="false">Original</button><button data-view="pixelated" aria-pressed="false">Pixelated</button></div></div>
 <div class="stage" id="drop"><div id="frame">
 <canvas id="original" aria-label="Original image"></canvas><canvas id="result" aria-label="Pixelated image"></canvas><canvas id="grid" aria-hidden="true"></canvas>
+<canvas id="gifPreview" aria-label="Animation preview" hidden></canvas>
 <span class="tag before">ORIGINAL</span><span class="tag after">PIXELATED</span><div id="divider" aria-hidden="true"><span>‹ ›</span></div>
 <input id="split" aria-label="Before and after split" type="range" min="0" max="100" value="48">
-<canvas id="gifPreview" aria-label="Edited GIF preview" hidden></canvas>
 </div></div>
 <div class="status"><div id="playback" hidden>
 <button id="firstFrame" title="First frame" aria-label="First frame">⏮</button>
@@ -103,22 +103,14 @@
 <label class="check" id="manualLabel" hidden><input type="checkbox" id="manualView"> Edit without automation</label>
 <p class="hint" id="automatedFields" hidden></p>
 </section>
-<section><h2>Color</h2><div id="paintPaletteGroup">
-<div class="paint-tools">
-<button id="paint" aria-pressed="false" aria-label="Paint cells" title="Paint cells"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4-4 4 4-10 10-4-4zM8 12c-5 0-2 6-6 8 6 2 10-1 10-4"/></svg><span id="paintAction">Start painting</span></button>
-<button id="sampleColor" aria-pressed="false" aria-label="Sample color" title="Sample color"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 7 5 5M16 3a3.5 3.5 0 0 1 5 5l-4 4-5-5zM13 8l-9 9v3h3l9-9M3 22h3"/></svg></button>
-</div>
-<div class="brush-color"><input id="brush" type="color" value="#5d5742" aria-label="Brush color"><input id="brushHex" type="text" value="#5d5742" aria-label="Brush color HEX or RGB"><button id="brushLucky" type="button" title="I'm feeling lucky" aria-label="Random brush color">🎲</button></div>
-<div id="brushPalette" role="group" aria-label="Available paint colors"></div>
-<p id="paintHint" class="hint" aria-live="polite" hidden></p>
-</div><div id="colorModes" role="group" aria-label="Color mode">
+<section><h2>Color</h2><div id="colorModes" role="group" aria-label="Color mode">
 <button type="button" data-color-mode="original" aria-pressed="true">Original</button>
 <button type="button" data-color-mode="palette" aria-pressed="false">Palette</button>
 <button type="button" data-color-mode="tint" aria-pressed="false">Tint</button>
 </div>
 <input id="mode" type="hidden" value="original">
-<div id="paletteBox">
-<div id="paletteOptions" hidden><div class="fields palette-options">
+<div id="paletteBox" hidden>
+<div class="fields palette-options">
 <label>Palette source<select id="paletteSource">
 <option value="image">From image</option>
 <option value="sunset">Sunset</option>
@@ -132,12 +124,10 @@
 <div class="palette-tools"><button id="randomPalette">✦ Feeling lucky</button>
 <button id="savePalette">Save</button><button id="loadPalette">Load</button></div>
 <p id="paletteExtractionNote" class="hint" role="status"></p>
-<label class="check"><input id="usedOnly" type="checkbox"> Show only used colors</label></div>
-<div id="paletteEditor" hidden><div id="palette"></div><p id="paletteSummary" class="hint" hidden></p><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Palette balance <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"><span class="range-labels"><span>Original colors</span><span>Equal usage</span></span></label></div></div>
+<label class="check"><input id="usedOnly" type="checkbox"> Show only used colors</label><div id="palette"></div><p id="paletteSummary" class="hint" hidden></p><button id="add">+ Add color</button><label class="check"><input id="balance" type="checkbox"> Balance palette usage</label><label id="mixLabel" hidden>Palette balance <output id="mixValue">65%</output><input id="mix" type="range" min="0" max="100" value="65"><span class="range-labels"><span>Original colors</span><span>Equal usage</span></span></label></div>
 <div id="tintBox" hidden><label for="tint">Base color</label><div class="color-editor"><input id="tint" type="color" value="#e7a879"></div></div>
-
 <div class="effects"><button id="mono" aria-pressed="false">Grayscale</button><button id="invert" aria-pressed="false">Invert</button></div></section>
-<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section>
+<section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section><section><h2>Paint cells</h2><div class="color-editor"><input id="brush" type="color" value="#fbc383" aria-label="Brush color"></div><div class="paint"><button id="paint" aria-pressed="false">Paint</button></div><p class="hint">Paint directly on the canvas.<span class="keyboard-tip"> Shift-click to sample a color.</span></p></section>
 <small class="credit mobile-credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
 <svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.7</button></small>

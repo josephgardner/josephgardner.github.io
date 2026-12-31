@@ -23,53 +23,6 @@ for(let i=0;i<MAX_PALETTE_COLORS;i++) {
   controls['swatch'+i]={type:'color',label:'Palette color '+(i+1),swatch:i};
 }
 
-function controlPicker(initial,onPick) {
-  const root=document.createElement('details');
-  root.className='control-picker';
-  const summary=document.createElement('summary');
-  summary.textContent=controls[initial].label;
-  const value=document.createElement('input');
-  value.type='hidden';value.value=initial;
-  root.append(summary,value);
-  const menu=document.createElement('div');menu.className='control-picker-menu';
-  const item=(key)=>{
-    const button=document.createElement('button');
-    button.type='button';button.dataset.control=key;
-    button.textContent=controls[key].label;
-    button.setAttribute('aria-current',String(key===initial));
-    button.addEventListener('click',()=>{
-      value.value=key;summary.textContent=controls[key].label;
-      menu.querySelectorAll('[aria-current=true]').forEach(el=>el.setAttribute('aria-current','false'));
-      button.setAttribute('aria-current','true');root.open=false;onPick(key);summary.focus();
-    });
-    return button;
-  };
-  const group=(label,keys,children=[])=>{
-    const section=document.createElement('details');section.className='control-picker-group';
-    const heading=document.createElement('summary');heading.textContent=label;section.append(heading);
-    const body=document.createElement('div');body.className='control-picker-items';
-    for(const key of keys) body.append(item(key));
-    for(const child of children) body.append(child);
-    section.append(body);return section;
-  };
-  menu.append(
-    group('Grid',['cols','rows']),
-    group('Frames',['delay']),
-    group('Color',['mode','tint','mono','invert']),
-    group('Palette',['paletteSource','paletteCount','balance','mix'],[
-      group('Palette colors',Object.keys(controls).filter(key=>key.startsWith('swatch')))
-    ]),
-    group('Effects',['shape'],shapes.filter(shape=>Object.keys(shape.parameters).length).map(shape=>
-      group(shape.label,Object.keys(shape.parameters))
-    ))
-  );
-  root.append(menu);
-  root.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&root.open){root.open=false;summary.focus();}
-  });
-  return root;
-}
-
 function field(label,descriptor,value) {
   const row=document.createElement('label');
   row.append(label);
@@ -92,14 +45,14 @@ export function mountAutomation(getContext,save,removeGroup) {
   function add(key,saved) {
     const row=document.createElement('div');
     row.className='track';
-    let selectedKey=key;
-    const picker=controlPicker(selectedKey,next=>{selectedKey=next;update();});
+    const options=Object.fromEntries(Object.entries(controls).map(([k,p])=>[k,p.label]));
+    const picker=field('Control',choices('',options),key);
     const remove=document.createElement('button');
     remove.textContent='×';
     remove.setAttribute('aria-label','Remove control');
     remove.onclick=()=>row.remove();
     function update() {
-      const id=selectedKey, descriptor=controls[id];
+      const id=picker.lastChild.value, descriptor=controls[id];
       const frame=frames[0];
       const value=descriptor.swatch!==undefined ? (frame.params.palette[descriptor.swatch]??'#ffffff') :
         frame.params[id] ?? frame[id] ?? (id==='paletteCount'?frame.requestedPaletteSize:
@@ -109,6 +62,7 @@ export function mountAutomation(getContext,save,removeGroup) {
       const end=number?field('Step',descriptor,id==='delay'?10:1):field('End',descriptor,value);
       row.replaceChildren(picker,start,end,remove);
     }
+    picker.lastChild.onchange=update;
     update();
     if(saved) {
       row.children[1].lastChild.value=saved.start;
@@ -168,9 +122,8 @@ export function mountAutomation(getContext,save,removeGroup) {
     dialog.showModal();
   };
   $('addTrack').onclick=()=>{
-    const used=new Set([...container.querySelectorAll('.control-picker > input')].map(input=>input.value));
-    const key=Object.keys(controls).find(key=>!used.has(key));
-    if(key) add(key);
+    const used=new Set([...container.children].map(row=>row.querySelector('select').value));
+    add(Object.keys(controls).find(key=>!used.has(key))??'cols');
   };
   $('cancelTracks').onclick=()=>dialog.close();
   $('saveTracks').onclick=()=>{

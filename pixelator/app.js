@@ -1,10 +1,11 @@
+import {importVideo} from './renderers/video.js';
 import {compileTimeline,resolveFrame} from './engine/timeline.js';
 import {mountAutomation} from './ui/automation.js';
 import {mountLibrary} from './ui/palettes.js';
 import {importStills,checkCapacity} from './renderers/frame-import.js';
 import {shapeById} from './engine/registry.js';
 import { decodeGif, encodeGif } from './renderers/gif.js';
-import { hex, parseColor } from './modules/color.js';
+import { hex } from './modules/color.js';
 import { extractPalette, MAX_PALETTE_COLORS, PALETTE_PRESETS } from './modules/palette.js';
 import { preciseColor } from './ui/color-input.js';
 import { sampleImage, samplePalettePixels, cellRect as rectForCell, drawPixels, drawOutput } from './renderers/canvas.js';
@@ -341,21 +342,19 @@ function load(image, name, initialView = 'compare', gif) {
   patches=new Map();
   $('manualView').checked=false;
   showAutomation();
-  animation = gif;
-  if(gif) gif.automations=[];
-  selectedFrame = gif?.frames[0];
+  animation = gif ?? {frames: [{image, delay:100, edits:new Map()}], repeat:0};
+  animation.exportGif = Boolean(gif);
+  animation.automations = [];
+  selectedFrame = animation.frames[0];
   edits = selectedFrame?.edits ?? new Map();
   still={};
   past.length=future.length=0;
   updateHistory();
-  $('animation').hidden = !gif;
+  $('animation').hidden = false;
   $('frames').replaceChildren();
-  $('download').querySelector('.action-detail').textContent = gif ? ' GIF' : ' PNG';
-  if (gif) {
-    selection.add(selectedFrame);
-    mountFrames(gif);
-    syncSelection();
-  }
+  selection.add(selectedFrame);
+  mountFrames(animation);
+  syncSelection();
   if (source !== image) palettePixels = undefined;
   source = image;
   filename = name;
@@ -371,13 +370,12 @@ function load(image, name, initialView = 'compare', gif) {
   $('cols').value = Math.min(48,columnLimit());
   $('rows').value = squareRows(size('cols'));
   press('paint',false);
-  press('sampleColor',false);
   setView(initialView);
-  selectPalette();
-  setBrush(imageColors(image, requestedPaletteSize)[0]);
+  if ($('mode').value === 'palette') selectPalette();
   displayed=controlState();
   Object.assign(selectedFrame??still,displayed,{edits,square:true});
   render();
+  queueThumbnail(selectedFrame);
   if (gif) {
     for (const frame of gif.frames.slice(1)) {
       const {cols,rows,params,choice} = selectedFrame;
@@ -417,15 +415,18 @@ function stopPreview() {
 }
 
 // Bound the preview cache to 16 million pixels. Export still uses full resolution.
+function previewSize({width,height}) {
+  const scale = Math.min(1, 1024 / Math.max(width,height),
+    Math.sqrt(16000000 / (animation.frames.length*width*height)));
+  return [Math.max(1,Math.floor(width*scale)),Math.max(1,Math.floor(height*scale))];
+}
+
 function renderFrame(frame) {
   if (previewCache.has(frame)) return previewCache.get(frame);
   previewEngine.clear();
   const output = previewEngine.run({...resolved(frame),source:frame.image});
   const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1024 / Math.max(frame.image.width,frame.image.height),
-    Math.sqrt(16000000 / (animation.frames.length*frame.image.width*frame.image.height)));
-  canvas.width = Math.max(1,Math.floor(frame.image.width*scale));
-  canvas.height = Math.max(1,Math.floor(frame.image.height*scale));
+  [canvas.width,canvas.height] = previewSize(frame.image);
   drawOutput(canvas,output);
   const limit = Math.floor(16000000/(canvas.width*canvas.height));
   while (previewCache.size >= limit) previewCache.delete(previewCache.keys().next().value);
@@ -433,21 +434,39 @@ function renderFrame(frame) {
   return canvas;
 }
 
+function drawPlaybackFrame() {
+  const frame = animation.frames[previewIndex];
+  const rendered = view === 'original' ? null : renderFrame(frame);
+  if (rendered && pendingThumbnails.delete(frame)) updateThumbnail(frame,rendered);
+  const [width,height] = previewSize(frame.image);
+  if (preview.width !== width || preview.height !== height) {
+    preview.width = width;
+    preview.height = height;
+  }
+  const context = preview.getContext('2d');
+  context.clearRect(0,0,width,height);
+  if (view !== 'pixelated') context.drawImage(frame.image,0,0,width,height);
+  if (view === 'pixelated') context.drawImage(rendered,0,0);
+  if (view === 'compare') {
+    const x = Math.round(width * $('split').valueAsNumber / 100);
+    context.save();
+    context.beginPath();
+    context.rect(x,0,width-x,height);
+    context.clip();
+    context.drawImage(rendered,0,0);
+    context.restore();
+  }
+}
+
 function playFrame() {
   const frame = animation.frames[previewIndex];
-  const rendered = renderFrame(frame);
-  if (pendingThumbnails.delete(frame)) updateThumbnail(frame,rendered);
-  if (preview.width !== rendered.width || preview.height !== rendered.height) {
-    preview.width = rendered.width;
-    preview.height = rendered.height;
-  }
-  preview.getContext('2d').drawImage(rendered,0,0);
+  drawPlaybackFrame();
   position(previewIndex);
   const ms=frameDelay(frame);
   const delay = ms < 20 ? 100 : ms;
   // Compute the next image during this frame's delay instead of after it.
   const next = animation.frames[(previewIndex + 1) % animation.frames.length];
-  if (!previewCache.has(next)) prepareTimer = setTimeout(()=>renderFrame(next),0);
+  if (view !== 'original' && !previewCache.has(next)) prepareTimer = setTimeout(()=>renderFrame(next),0);
   playbackTimer = setTimeout(() => {
     previewIndex = (previewIndex + 1) % animation.frames.length;
     playFrame();
@@ -525,7 +544,12 @@ function refreshThumbnails() {
   if (pendingThumbnails.size) requestAnimationFrame(refreshThumbnails);
 }
 
+function exportsGif() {
+  return animation.exportGif || animation.frames.length > 1;
+}
+
 function syncSelection() {
+  $('download').querySelector('.action-detail').textContent = exportsGif() ? ' GIF' : ' PNG';
   stopPreview();
   for (const frame of animation.frames) frame.checkbox.checked = selection.has(frame);
   $('selectionCount').textContent = selection.size + ' / ' + animation.frames.length;
@@ -627,11 +651,11 @@ function restoreControls(frame) {
 const active = id => $(id).getAttribute('aria-pressed') === 'true';
 const press = (id,value) => $(id).setAttribute('aria-pressed',value);
 function setView(next) {
-  stopPreview();
   view = next;
-  if (view !== 'pixelated') { press('paint', false); press('sampleColor', false); }
+  if (view !== 'pixelated') press('paint', false);
   document.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed',button.dataset.view===view));
   refreshView();
+  if (!preview.hidden) drawPlaybackFrame();
 }
 function refreshView() {
   const compare = view === 'compare';
@@ -642,17 +666,12 @@ function refreshView() {
   for (const id of ['split','divider']) $(id).hidden = !compare;
   document.querySelector('.before').hidden = !compare;
   document.querySelector('.after').hidden = !compare;
-  result.classList.toggle('painting',active('paint') || active('sampleColor'));
-  result.classList.toggle('sampling',active('sampleColor'));
-  $('paintAction').textContent = active('paint') ? 'Finish painting' : 'Start painting';
-  $('paint').setAttribute('aria-label', $('paintAction').textContent);
-  $('paintHint').hidden = !active('paint') && !active('sampleColor');
-  $('paintHint').textContent = active('sampleColor') ? 'Select a cell to sample its color.' : 'Painting enabled — draw on the image.';
-  $('frame').classList.toggle('paint-active',active('paint') || active('sampleColor'));
+  result.classList.toggle('painting',active('paint'));
 }
 function split(value) {
   $('split').value = value;
   $('frame').style.setProperty('--split', `${$('split').value}%`);
+  if (!preview.hidden && view === 'compare') drawPlaybackFrame();
 }
 $('split').addEventListener('input', e => split(e.target.value));
 $('split').addEventListener('pointerdown', e => {
@@ -691,7 +710,6 @@ function selectPalette({rebuild = true} = {}) {
   const status = $('paletteExtractionNote');
   if (status.textContent !== note) status.textContent = note;
   if (rebuild) paletteUI();
-  renderBrushPalette();
 }
 
 function useEditedPalette(colors, options) {
@@ -706,15 +724,6 @@ function paletteUI() {
   $('palette').replaceChildren(...palette.map((value,i) => {
     const item = document.createElement('div');
     item.className = 'color-editor';
-    item.tabIndex = 0;
-    item.setAttribute('role','button');
-    item.title = 'Use this color for painting';
-    item.onclick = e => {
-      if (e.target.closest('button') && !e.target.closest('.lucky')) return;
-      selectedPaletteIndex = i;
-      setBrush(palette[i]);
-    };
-    item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedPaletteIndex=i; setBrush(palette[i]); } };
     const input = document.createElement('input');
     input.type = 'color';
     input.value = value;
@@ -731,15 +740,12 @@ function paletteUI() {
       const colors = [...palette];
       colors[i] = input.value;
       useEditedPalette(colors, {rebuild: false});
-      if (selectedPaletteIndex === i) setBrush(input.value);
     });
     item.querySelector('.lucky').onclick=()=>randomizePalette(i);
     item.addEventListener('focusout', () => setTimeout(updateUsedColors, 0));
     return item;
   }));
   $('add').disabled = palette.length >= MAX_PALETTE_COLORS;
-  selectedPaletteIndex = Math.min(selectedPaletteIndex,palette.length-1);
-  updateBrushSelection();
   updateUsedColors();
 }
 const colorModes = [...$('colorModes').querySelectorAll('button')];
@@ -755,9 +761,7 @@ function syncSettings() {
     button.setAttribute('aria-pressed', button.dataset.colorMode === $('mode').value);
     button.disabled = $('mode').disabled;
   }
-  $('paletteOptions').hidden = $('mode').value !== 'palette';
-  $('paletteEditor').hidden = $('mode').value !== 'palette';
-  $('brushPalette').hidden = $('mode').value === 'palette';
+  $('paletteBox').hidden = $('mode').value !== 'palette';
   $('tintBox').hidden = $('mode').value !== 'tint';
   if (!$('paletteBox').hidden && paletteSource.value === 'image' && !palettePixels && source) selectPalette();
   $('mixLabel').hidden = !$('balance').checked;
@@ -769,48 +773,7 @@ function settings(resetGroup=false) {
   commitControls(resetGroup===true);
 }
 const syncTint = preciseColor($('tint'), settings);
-let selectedPaletteIndex = 0;
-let brushColor = '#5d5742';
-function updateBrushSelection() {
-  $('palette').querySelectorAll('.color-editor').forEach((item,i) => {
-    item.classList.toggle('brush-selected',i===selectedPaletteIndex);
-    item.setAttribute('aria-label',i===selectedPaletteIndex?'Selected paint color':'Select this color for painting');
-  });
-}
-function setBrush(color) {
-  brushColor = color;
-  $('brush').value = color;
-  $('brushHex').value = color.toUpperCase();
-  selectedPaletteIndex = Math.max(0,palette.indexOf(color));
-  updateBrushSelection();
-  renderBrushPalette();
-}
-
-function renderBrushPalette() {
-  $('brushPalette').replaceChildren(...palette.map((color,i) => {
-    const button=document.createElement('button');
-    button.type='button';
-    button.style.setProperty('--swatch',color);
-    button.setAttribute('aria-label','Paint with '+color);
-    button.setAttribute('aria-pressed',i===selectedPaletteIndex);
-    button.title=color;
-    button.dataset.color=color;
-    button.onclick=()=>setBrush(color);
-    return button;
-  }));
-}
-$('brush').addEventListener('input',()=>setBrush($('brush').value));
-$('brushHex').addEventListener('input',()=>{
-  const value=$('brushHex').value.trim();
-  const parsed=parseColor(value);
-  if(parsed){brushColor=parsed;$('brush').value=parsed;selectedPaletteIndex=palette.indexOf(parsed);updateBrushSelection();renderBrushPalette();}
-});
-$('brushHex').addEventListener('blur',()=>{$('brushHex').value=brushColor.toUpperCase();});
-$('brushLucky').onclick=()=>{
-  const color='#'+Math.floor(Math.random()*0x1000000).toString(16).padStart(6,'0');
-  setBrush(color);
-};
-
+const syncBrush = preciseColor($('brush'), () => {});
 $('usedOnly').onchange = updateUsedColors;
 for (const id of ['mode','balance','mix','showGrid']) $(id).addEventListener('input',settings);
 effectPalette.onclick = () => {
@@ -849,20 +812,10 @@ $('add').onclick = () => {
   $('palette').querySelector('.color-editor:last-child .color-value').focus();
 };
 $('paint').onclick = () => {
-  const enable = !active('paint');
-  if (enable) setView('pixelated');
-  press('sampleColor',false);
-  press('paint',enable);
+  if (!active('paint')) setView('pixelated');
+  press('paint',!active('paint'));
   refreshView();
 };
-$('sampleColor').onclick = () => {
-  const enable = !active('sampleColor');
-  if (enable) setView('pixelated');
-  if (enable) press('paint',false);
-  press('sampleColor',enable);
-  refreshView();
-};
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && (active('paint') || active('sampleColor'))) { press('paint',false); press('sampleColor',false); refreshView(); } });
 let stroke;
 function paint(e) {
   const rect = result.getBoundingClientRect();
@@ -872,23 +825,23 @@ function paint(e) {
   if (x<0 || x>=cols || y<0 || y>=rows) return;
   const i = y*cols+x;
   const cell = cellRect(i,cols,rows);
-  if (e.shiftKey || active('sampleColor')) {
-    setBrush(hex(Array.from(ctx.getImageData(cell[0],cell[1],1,1).data).slice(0,3)));
-    if (active('sampleColor')) { press('sampleColor',false); stroke = null; refreshView(); }
+  if (e.shiftKey) {
+    $('brush').value = hex(Array.from(ctx.getImageData(cell[0],cell[1],1,1).data).slice(0,3));
+    syncBrush();
     return;
   }
   if (!stroke.size) remember({paint:true});
   const point=[(x+.5)/cols,(y+.5)/rows].join(',');
   stroke.add(point);
   edits.delete(point);
-  edits.set(point,brushColor);
+  edits.set(point,$('brush').value);
   editRevision++;
   if (readParameters().shape !== 'pixels') { render(); return; }
-  ctx.fillStyle = brushColor;
+  ctx.fillStyle = $('brush').value;
   ctx.fillRect(...cell);
 }
 result.onpointerdown = e => {
-  if ((!active('paint') && !active('sampleColor')) || e.button !== 0) return;
+  if (!active('paint') || e.button !== 0) return;
   stroke = new Set();
   result.setPointerCapture(e.pointerId);
   paint(e);
@@ -915,8 +868,17 @@ let importSequence = 0;
 async function importFile(file) {
   if (!file) return;
   const sequence = ++importSequence;
+  const video = file.type === 'video/mp4' || /[.]mp4$/i.test(file.name);
   announce('');
   try {
+    if (video) {
+      announce('Converting MP4 to GIF frames…');
+      const gif = await importVideo(file, () => sequence === importSequence);
+      if (sequence !== importSequence) return;
+      load(gif.frames[0].image, file.name, 'pixelated', gif);
+      announce('MP4 converted. Edit the frames or select Export GIF.');
+      return;
+    }
     if (file.type === 'image/gif' || /[.]gif$/i.test(file.name)) {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (sequence !== importSequence) return;
@@ -935,7 +897,7 @@ async function importFile(file) {
     load(canvas,file.name);
     if (scale < 1) announce('Large image resized to a maximum of 4,096 pixels per side.');
   } catch (error) {
-    if (sequence === importSequence) announce(error instanceof RangeError ? error.message : 'Could not open that image. Try PNG, JPEG, GIF, or WebP.');
+    if (sequence === importSequence) announce(error instanceof RangeError ? error.message : video ? 'Could not decode that MP4. Try an MP4 encoded with H.264.' : 'Could not open that file. Try PNG, JPEG, GIF, WebP, or MP4.');
   }
 }
 $('open').onclick = () => $('file').click();
@@ -945,7 +907,7 @@ drop.ondragover = e => { e.preventDefault(); drop.classList.add('drag'); };
 drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) drop.classList.remove('drag'); };
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('drag'); importFile(e.dataTransfer.files[0]); };
 document.addEventListener('paste', e => {
-  const file = Array.from(e.clipboardData?.files ?? []).find(item => item.type.startsWith('image/'));
+  const file = Array.from(e.clipboardData?.files ?? []).find(item => item.type.startsWith('image/') || item.type === 'video/mp4');
   if (file) { e.preventDefault(); importFile(file); }
 });
 $('download').onclick = async () => {
@@ -961,7 +923,7 @@ $('download').onclick = async () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url),1000);
   }
-  if (!animation) {
+  if (!exportsGif()) {
     result.toBlob(blob => save(blob,'png'));
     return;
   }
@@ -993,10 +955,10 @@ $('svgDownload').onclick = () => {
 $('reset').onclick = () => {
   if (!source) return;
   press('paint',false);
-  press('sampleColor',false);
   for (const id of ['showGrid','usedOnly']) $(id).checked = false;
   resetParameters();
-  syncTint();
+  $('brush').value = '#fbc383';
+  syncBrush(); syncTint();
   paletteSource.value = 'image';
   paletteCount.value = paletteCount.defaultValue;
   requestedPaletteSize = paletteCount.valueAsNumber;
@@ -1008,40 +970,39 @@ $('reset').onclick = () => {
   $('cols').value = Math.min(48,columnLimit());
   $('rows').value = squareRows(size('cols'));
   selectPalette();
-  setBrush(palette[0]);
   settings(true);
   announce('');
 };
-const photoSamples = {
-  koi: {src:'./koi-pond.jpg', name:'Koi pond'},
-  toucan: {src:'./toucan.jpg', name:'Toucan in daylight'},
-  photo: {src:'./landscape.jpg', name:'Yuanyang at sunset'}
-};
-async function loadSample(choice, initialView = 'compare') {
+const landscape = new Image();
+landscape.src = './landscape.jpg';
+async function loadSample(initialView = 'compare') {
   const sequence = ++importSequence;
-  const {src, name} = photoSamples[choice];
-  const image = new Image();
-  image.src = src;
   announce('');
   try {
-    await image.decode();
-    if (sequence === importSequence) load(image, name, initialView);
+    await landscape.decode();
+    if (sequence === importSequence) load(landscape, 'Yuanyang at sunset', initialView);
   } catch {
     if (sequence === importSequence) announce('Could not load the sample photo.');
   }
 }
+const gifSamples = {
+  gif: 'Sunset sail',
+  orbit: 'Planet orbit',
+  comet: 'Neon comet'
+};
 $('demo').onchange = async event => {
   const choice = event.target.value;
   event.target.value = '';
-  if (Object.hasOwn(photoSamples, choice)) return loadSample(choice);
+  if (choice === 'photo') return loadSample();
+  if (!Object.hasOwn(gifSamples, choice)) return;
   const sequence = ++importSequence;
   announce('Loading sample GIF…');
   try {
-    const response = await fetch('./sunset-sail.gif');
+    const response = await fetch(choice === 'gif' ? './sunset-sail.gif' : './' + choice + '.gif');
     if (!response.ok) throw Error('Sample unavailable');
     const blob = await response.blob();
     if (sequence !== importSequence) return;
-    await importFile(new File([blob], 'Sunset sail.gif', {type:'image/gif'}));
+    await importFile(new File([blob], gifSamples[choice] + '.gif', {type:'image/gif'}));
     if (document.activeElement === $('demo') && selectedFrame) {
       selectedFrame.button.focus({preventScroll:true});
       if (document.activeElement === $('demo')) $('playGif').focus({preventScroll:true});
@@ -1067,8 +1028,7 @@ if (showEffectDemo) {
   $('shape').dispatchEvent(new Event('change'));
 }
 selectPalette();
-if (showEffectDemo) loadSample('photo', 'pixelated');
-else loadSample('koi');
+loadSample(showEffectDemo ? 'pixelated' : 'compare');
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
