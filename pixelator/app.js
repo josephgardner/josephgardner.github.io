@@ -371,8 +371,10 @@ function load(image, name, initialView = 'compare', gif) {
   $('cols').value = Math.min(48,columnLimit());
   $('rows').value = squareRows(size('cols'));
   press('paint',false);
+  press('sampleColor',false);
   setView(initialView);
-  if ($('mode').value === 'palette') selectPalette();
+  selectPalette();
+  setBrush(imageColors(image, requestedPaletteSize)[0]);
   displayed=controlState();
   Object.assign(selectedFrame??still,displayed,{edits,square:true});
   render();
@@ -627,7 +629,7 @@ const press = (id,value) => $(id).setAttribute('aria-pressed',value);
 function setView(next) {
   stopPreview();
   view = next;
-  if (view !== 'pixelated') press('paint', false);
+  if (view !== 'pixelated') { press('paint', false); press('sampleColor', false); }
   document.querySelectorAll('[data-view]').forEach(button => button.setAttribute('aria-pressed',button.dataset.view===view));
   refreshView();
 }
@@ -640,7 +642,13 @@ function refreshView() {
   for (const id of ['split','divider']) $(id).hidden = !compare;
   document.querySelector('.before').hidden = !compare;
   document.querySelector('.after').hidden = !compare;
-  result.classList.toggle('painting',active('paint'));
+  result.classList.toggle('painting',active('paint') || active('sampleColor'));
+  result.classList.toggle('sampling',active('sampleColor'));
+  $('paintAction').textContent = active('paint') ? 'Finish painting' : 'Start painting';
+  $('paint').setAttribute('aria-label', $('paintAction').textContent);
+  $('paintHint').hidden = !active('paint') && !active('sampleColor');
+  $('paintHint').textContent = active('sampleColor') ? 'Select a cell to sample its color.' : 'Painting enabled — draw on the image.';
+  $('frame').classList.toggle('paint-active',active('paint') || active('sampleColor'));
 }
 function split(value) {
   $('split').value = value;
@@ -683,6 +691,7 @@ function selectPalette({rebuild = true} = {}) {
   const status = $('paletteExtractionNote');
   if (status.textContent !== note) status.textContent = note;
   if (rebuild) paletteUI();
+  renderBrushPalette();
 }
 
 function useEditedPalette(colors, options) {
@@ -697,6 +706,15 @@ function paletteUI() {
   $('palette').replaceChildren(...palette.map((value,i) => {
     const item = document.createElement('div');
     item.className = 'color-editor';
+    item.tabIndex = 0;
+    item.setAttribute('role','button');
+    item.title = 'Use this color for painting';
+    item.onclick = e => {
+      if (e.target.closest('button') && !e.target.closest('.lucky')) return;
+      selectedPaletteIndex = i;
+      setBrush(palette[i]);
+    };
+    item.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectedPaletteIndex=i; setBrush(palette[i]); } };
     const input = document.createElement('input');
     input.type = 'color';
     input.value = value;
@@ -713,12 +731,15 @@ function paletteUI() {
       const colors = [...palette];
       colors[i] = input.value;
       useEditedPalette(colors, {rebuild: false});
+      if (selectedPaletteIndex === i) setBrush(input.value);
     });
     item.querySelector('.lucky').onclick=()=>randomizePalette(i);
     item.addEventListener('focusout', () => setTimeout(updateUsedColors, 0));
     return item;
   }));
   $('add').disabled = palette.length >= MAX_PALETTE_COLORS;
+  selectedPaletteIndex = Math.min(selectedPaletteIndex,palette.length-1);
+  updateBrushSelection();
   updateUsedColors();
 }
 const colorModes = [...$('colorModes').querySelectorAll('button')];
@@ -734,7 +755,9 @@ function syncSettings() {
     button.setAttribute('aria-pressed', button.dataset.colorMode === $('mode').value);
     button.disabled = $('mode').disabled;
   }
-  $('paletteBox').hidden = $('mode').value !== 'palette';
+  $('paletteOptions').hidden = $('mode').value !== 'palette';
+  $('paletteEditor').hidden = $('mode').value !== 'palette';
+  $('brushPalette').hidden = $('mode').value === 'palette';
   $('tintBox').hidden = $('mode').value !== 'tint';
   if (!$('paletteBox').hidden && paletteSource.value === 'image' && !palettePixels && source) selectPalette();
   $('mixLabel').hidden = !$('balance').checked;
@@ -746,7 +769,47 @@ function settings(resetGroup=false) {
   commitControls(resetGroup===true);
 }
 const syncTint = preciseColor($('tint'), settings);
-const syncBrush = preciseColor($('brush'), () => {});
+let selectedPaletteIndex = 0;
+let brushColor = '#5d5742';
+function updateBrushSelection() {
+  $('palette').querySelectorAll('.color-editor').forEach((item,i) => {
+    item.classList.toggle('brush-selected',i===selectedPaletteIndex);
+    item.setAttribute('aria-label',i===selectedPaletteIndex?'Selected paint color':'Select this color for painting');
+  });
+}
+function setBrush(color) {
+  brushColor = color;
+  $('brush').value = color;
+  $('brushHex').value = color.toUpperCase();
+  selectedPaletteIndex = Math.max(0,palette.indexOf(color));
+  updateBrushSelection();
+  renderBrushPalette();
+}
+
+function renderBrushPalette() {
+  $('brushPalette').replaceChildren(...palette.map((color,i) => {
+    const button=document.createElement('button');
+    button.type='button';
+    button.style.setProperty('--swatch',color);
+    button.setAttribute('aria-label','Paint with '+color);
+    button.setAttribute('aria-pressed',i===selectedPaletteIndex);
+    button.title=color;
+    button.onclick=()=>setBrush(color);
+    return button;
+  }));
+}
+$('brush').addEventListener('input',()=>setBrush($('brush').value));
+$('brushHex').addEventListener('input',()=>{
+  const value=$('brushHex').value.trim();
+  const parsed=/^#[0-9a-f]{6}$/i.test(value)?value:null;
+  if(parsed){brushColor=parsed;$('brush').value=parsed;selectedPaletteIndex=palette.indexOf(parsed);updateBrushSelection();renderBrushPalette();}
+});
+$('brushHex').addEventListener('blur',()=>{$('brushHex').value=brushColor.toUpperCase();});
+$('brushLucky').onclick=()=>{
+  const color='#'+Math.floor(Math.random()*0x1000000).toString(16).padStart(6,'0');
+  setBrush(color);
+};
+
 $('usedOnly').onchange = updateUsedColors;
 for (const id of ['mode','balance','mix','showGrid']) $(id).addEventListener('input',settings);
 effectPalette.onclick = () => {
@@ -785,10 +848,20 @@ $('add').onclick = () => {
   $('palette').querySelector('.color-editor:last-child .color-value').focus();
 };
 $('paint').onclick = () => {
-  if (!active('paint')) setView('pixelated');
-  press('paint',!active('paint'));
+  const enable = !active('paint');
+  if (enable) setView('pixelated');
+  press('sampleColor',false);
+  press('paint',enable);
   refreshView();
 };
+$('sampleColor').onclick = () => {
+  const enable = !active('sampleColor');
+  if (enable) setView('pixelated');
+  if (enable) press('paint',false);
+  press('sampleColor',enable);
+  refreshView();
+};
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (active('paint') || active('sampleColor'))) { press('paint',false); press('sampleColor',false); refreshView(); } });
 let stroke;
 function paint(e) {
   const rect = result.getBoundingClientRect();
@@ -798,23 +871,23 @@ function paint(e) {
   if (x<0 || x>=cols || y<0 || y>=rows) return;
   const i = y*cols+x;
   const cell = cellRect(i,cols,rows);
-  if (e.shiftKey) {
-    $('brush').value = hex(Array.from(ctx.getImageData(cell[0],cell[1],1,1).data).slice(0,3));
-    syncBrush();
+  if (e.shiftKey || active('sampleColor')) {
+    setBrush(hex(Array.from(ctx.getImageData(cell[0],cell[1],1,1).data).slice(0,3)));
+    if (active('sampleColor')) { press('sampleColor',false); stroke = null; refreshView(); }
     return;
   }
   if (!stroke.size) remember({paint:true});
   const point=[(x+.5)/cols,(y+.5)/rows].join(',');
   stroke.add(point);
   edits.delete(point);
-  edits.set(point,$('brush').value);
+  edits.set(point,brushColor);
   editRevision++;
   if (readParameters().shape !== 'pixels') { render(); return; }
-  ctx.fillStyle = $('brush').value;
+  ctx.fillStyle = brushColor;
   ctx.fillRect(...cell);
 }
 result.onpointerdown = e => {
-  if (!active('paint') || e.button !== 0) return;
+  if ((!active('paint') && !active('sampleColor')) || e.button !== 0) return;
   stroke = new Set();
   result.setPointerCapture(e.pointerId);
   paint(e);
@@ -919,10 +992,10 @@ $('svgDownload').onclick = () => {
 $('reset').onclick = () => {
   if (!source) return;
   press('paint',false);
+  press('sampleColor',false);
   for (const id of ['showGrid','usedOnly']) $(id).checked = false;
   resetParameters();
-  $('brush').value = '#fbc383';
-  syncBrush(); syncTint();
+  syncTint();
   paletteSource.value = 'image';
   paletteCount.value = paletteCount.defaultValue;
   requestedPaletteSize = paletteCount.valueAsNumber;
@@ -934,6 +1007,7 @@ $('reset').onclick = () => {
   $('cols').value = Math.min(48,columnLimit());
   $('rows').value = squareRows(size('cols'));
   selectPalette();
+  setBrush(palette[0]);
   settings(true);
   announce('');
 };

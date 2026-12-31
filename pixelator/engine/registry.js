@@ -16,13 +16,13 @@ export const colorFeature={
   }
 };
 export const shapes=[
-  {id:'pixels',label:'Pixels',parameters:{}},
-  {id:'smooth',label:'Smooth Shapes',output:'vector',prepare:traceRegions,process:smoothRegions,
+  {id:'pixels',label:'Pixels',description:'Classic square or rectangular pixel art.',parameters:{}},
+  {id:'smooth',label:'Smooth Shapes',description:'Join matching colors into smooth, vector-ready shapes.',output:'vector',prepare:traceRegions,process:smoothRegions,
    parameters:{smoothing:{label:'Smoothing',type:'range',min:0,max:100,default:100,unit:'%'}}},
-  {id:'liquid',label:'Color Blobs',output:'raster',prepare:grid=>grid,
+  {id:'liquid',label:'Color Blobs',description:'Melt neighboring colors into flowing organic shapes.',output:'raster',prepare:grid=>grid,
    process:(grid,{flow})=>liquid(grid,{flow,blend:0}),
    parameters:{flow:{label:'Flow',type:'range',min:0,max:100,default:80,unit:'%'}}},
-  {id:'random-sizes',label:'Random Sizes',output:'vector',prepare:grid=>grid,process:randomSizes,
+  {id:'random-sizes',label:'Random Sizes',description:'Vary cell sizes for a playful mosaic, with optional 3D faces.',output:'vector',prepare:grid=>grid,process:randomSizes,
    parameters:{
      sizeVariation:{label:'Variation',type:'range',min:0,max:100,default:70,unit:'%'},
      sizeSeed:{label:'Seed',type:'range',min:1,max:100,default:1},
