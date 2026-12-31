@@ -1012,14 +1012,20 @@ $('reset').onclick = () => {
   settings(true);
   announce('');
 };
-const landscape = new Image();
-landscape.src = './landscape.jpg';
-async function loadSample(initialView = 'compare') {
+const photoSamples = {
+  koi: {src:'./koi-pond.jpg', name:'Koi pond'},
+  toucan: {src:'./toucan.jpg', name:'Toucan in daylight'},
+  photo: {src:'./landscape.jpg', name:'Yuanyang at sunset'}
+};
+async function loadSample(choice, initialView = 'compare') {
   const sequence = ++importSequence;
+  const {src, name} = photoSamples[choice];
+  const image = new Image();
+  image.src = src;
   announce('');
   try {
-    await landscape.decode();
-    if (sequence === importSequence) load(landscape, 'Yuanyang at sunset', initialView);
+    await image.decode();
+    if (sequence === importSequence) load(image, name, initialView);
   } catch {
     if (sequence === importSequence) announce('Could not load the sample photo.');
   }
@@ -1027,7 +1033,7 @@ async function loadSample(initialView = 'compare') {
 $('demo').onchange = async event => {
   const choice = event.target.value;
   event.target.value = '';
-  if (choice === 'photo') return loadSample();
+  if (Object.hasOwn(photoSamples, choice)) return loadSample(choice);
   const sequence = ++importSequence;
   announce('Loading sample GIF…');
   try {
@@ -1061,7 +1067,8 @@ if (showEffectDemo) {
   $('shape').dispatchEvent(new Event('change'));
 }
 selectPalette();
-loadSample(showEffectDemo ? 'pixelated' : 'compare');
+if (showEffectDemo) loadSample('photo', 'pixelated');
+else loadSample('koi');
 
 function setTheme(theme) {
   document.documentElement.dataset.theme = theme;
