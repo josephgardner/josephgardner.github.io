@@ -309,7 +309,13 @@ dialog button {font-size:13px}
 .choices {display:grid;gap:8px}
 .dialog-actions {justify-content:flex-end;margin-top:18px}
 .track {display:grid;grid-template-columns:2fr 1fr 1fr auto;align-items:end;gap:8px;margin-bottom:12px}
+.color-stops {grid-column:span 2;min-width:0}
+.color-stops > div {display:flex;flex-wrap:wrap;gap:8px}
+.color-stops label {display:grid}
+.color-stops > button {margin:4px 4px 0 0}
 .track label {min-width:0}
+.track-motion {grid-column:2 / 4}
+@media(max-width:680px){.track-motion {grid-column:1 / 3}}
 .track button {height:36px}
 #saveForm {align-items:end}
 #saveForm label,.saved-row button:first-child {flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}

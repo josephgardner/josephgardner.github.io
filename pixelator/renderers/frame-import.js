@@ -1,7 +1,23 @@
+const MAX_GIF_PIXELS=64000000;
+const MAX_GIF_SIDE=4096;
+
+export function checkFrameCount(count) {
+  if(count>2000) throw new RangeError('GIF exceeds the 2,000-frame limit.');
+}
+
 export function checkCapacity(width,height,count) {
-  if (count>2000 || width*height*count>64000000) {
-    throw new RangeError('GIF exceeds 64 million total pixels or 2,000 frames.');
+  checkFrameCount(count);
+  if(Math.max(width,height)>MAX_GIF_SIDE) {
+    throw new RangeError('GIF exceeds 4,096 pixels per side.');
   }
+  if(width*height*count>MAX_GIF_PIXELS) {
+    throw new RangeError('GIF exceeds 64 million total pixels. Try smaller images or fewer frames.');
+  }
+}
+
+export function gifDimensions(width,height,count) {
+  const scale=Math.min(1,MAX_GIF_SIDE/Math.max(width,height),Math.sqrt(MAX_GIF_PIXELS/(width*height*count)));
+  return {width:Math.max(1,Math.floor(width*scale)),height:Math.max(1,Math.floor(height*scale))};
 }
 
 // Fit every still on the same canvas without stretching or cropping it.
@@ -12,10 +28,7 @@ export async function importStills(files, existing) {
     const bitmap=await createImageBitmap(file);
     try {
       if (!width) {
-        const scale=Math.min(1,4096/Math.max(bitmap.width,bitmap.height),
-          Math.sqrt(64000000/(files.length*bitmap.width*bitmap.height)));
-        width=Math.max(1,Math.floor(bitmap.width*scale));
-        height=Math.max(1,Math.floor(bitmap.height*scale));
+        ({width,height}=gifDimensions(bitmap.width,bitmap.height,files.length));
       }
       checkCapacity(width,height,(existing?.frames.length??0)+files.length);
       const image=document.createElement('canvas');

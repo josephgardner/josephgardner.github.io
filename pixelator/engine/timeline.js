@@ -13,7 +13,10 @@ export function compileTimeline(frames,groups) {
       let effect;
       for(const [key,track] of group.tracks) {
         const value=trackValue(track,index,members.length);
-        if(track.swatch===undefined) patch[key]=value;
+        if(key==='sizeSeedRandomizer') {
+          // Use a deterministic permutation of the seed range for repeatable playback.
+          if(value) patch.sizeSeed=1+((frame.params.sizeSeed??1)+index*37)%100;
+        } else if(track.swatch===undefined) patch[key]=value;
         else (patch.swatches??=[]).push([track.swatch,value]);
         effect??=track.shape;
       }

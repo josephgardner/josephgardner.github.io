@@ -2,7 +2,7 @@ import {importVideo} from './renderers/video.js';
 import {compileTimeline,resolveFrame} from './engine/timeline.js';
 import {mountAutomation} from './ui/automation.js';
 import {mountLibrary} from './ui/palettes.js';
-import {importStills,checkCapacity} from './renderers/frame-import.js';
+import {importStills,checkCapacity,checkFrameCount,gifDimensions} from './renderers/frame-import.js';
 import {shapeById} from './engine/registry.js';
 import { decodeGif, encodeGif } from './renderers/gif.js';
 import { hex, parseColor } from './modules/color.js';
@@ -1012,9 +1012,11 @@ $('download').onclick = async () => {
       drawOutput(canvas,exporter.run({...frame,source:frame.image,editRevision:frame.edits}));
     });
     save(blob,'gif');
-    announce('');
-  } catch {
-    announce('Could not export this GIF.');
+    const image=snapshot[0].image;
+    const {width,height}=gifDimensions(image.width,image.height,snapshot.length);
+    announce(width===image.width&&height===image.height?'':`GIF exported at ${width} × ${height} to fit the pixel limit.`);
+  } catch(error) {
+    announce(error instanceof RangeError?error.message:'Could not export this GIF.');
   } finally {
     $('download').disabled = false;
   }
@@ -1185,7 +1187,7 @@ $('frameFiles').onchange = async event => {
 
 $('duplicateFrame').onclick = () => {
   const {frames}=animation;
-  try { checkCapacity(source.width,source.height,frames.length+1); }
+  try { checkFrameCount(frames.length+1); }
   catch(error) { return announce(error.message); }
   const {image,cols,rows,params,delay,choice,editedPalette,requestedPaletteSize}=selectedFrame;
   const copy={image,cols,rows,square:selectedFrame.square,params:{...params},delay,choice,editedPalette,requestedPaletteSize,

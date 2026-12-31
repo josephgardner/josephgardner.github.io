@@ -1,3 +1,4 @@
+import {checkCapacity,checkFrameCount,gifDimensions} from './frame-import.js';
 import { GifReader } from '../modules/vendor/gif-reader.js';
 import { GIFEncoder, quantize, applyPalette } from '../modules/vendor/gifenc.js';
 
@@ -6,9 +7,7 @@ export function decodeGif(bytes) {
   const {width, height} = reader;
   const count = reader.numFrames();
   if (!width || !height || !count) throw Error('Empty GIF');
-  if (width * height * count > 64000000 || count > 2000 || Math.max(width,height) > 4096) {
-    throw new RangeError('GIF exceeds 64 million total pixels, 2,000 frames or 4,096 pixels per side.');
-  }
+  checkCapacity(width,height,count);
   const pixels = new ImageData(width, height);
   const frames = [];
   for (let i = 0; i < count; i++) {
@@ -35,7 +34,9 @@ export function decodeGif(bytes) {
 
 export async function encodeGif({frames, repeat}, draw) {
   const encoder = GIFEncoder();
-  const {width,height} = frames[0].image;
+  checkFrameCount(frames.length);
+  const image=frames[0].image;
+  const {width,height}=gifDimensions(image.width,image.height,frames.length);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

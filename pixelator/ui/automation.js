@@ -10,6 +10,7 @@ const controls={
   mode:choices('Color mode',{original:'Original',palette:'Custom palette',tint:'Base color'}),
   tint:{type:'color',label:'Base color'},mono:toggle('Grayscale'),invert:toggle('Invert'),
   paletteSource:choices('Palette source',{image:'From image',...Object.fromEntries(Object.keys(PALETTE_PRESETS).map(k=>[k,$('paletteSource').querySelector('[value="'+k+'"]').textContent]))}),
+  sizeSeedRandomizer:{...toggle('Random Sizes Seed Randomizer'),type:'seed-randomizer',shape:'random-sizes'},
   paletteCount:numeric('Image colors',1,MAX_PALETTE_COLORS),
   balance:toggle('Balance palette'),mix:numeric('Balance amount',0,100),
   shape:choices('Effect',Object.fromEntries(shapes.map(s=>[s.id,s.label])))
@@ -22,6 +23,21 @@ for(const shape of shapes) for(const [key,p] of Object.entries(shape.parameters)
 for(let i=0;i<MAX_PALETTE_COLORS;i++) {
   controls['swatch'+i]={type:'color',label:'Palette color '+(i+1),swatch:i};
 }
+
+const motion=choices('Motion',{step:'Step per frame',ramp:'Even ramp',random:'Random range',pulse:'Out and back'});
+const presets={
+  sizeSweep:[
+    ['sizeSeedRandomizer',{start:'on',end:'on'}],
+    ['sizeVariation',{motion:'ramp',start:20,end:90}]
+  ],
+  sizePulse:[
+    ['sizeSeedRandomizer',{start:'on',end:'on'}],
+    ['sizeVariation',{motion:'pulse',start:20,end:90}]
+  ],
+  rainbow:[
+    ['swatch0',{colors:['#ff0000','#ffa500','#ffff00','#008000','#0000ff','#800080']}]
+  ]
+};
 
 function controlPicker(initial,onPick) {
   const root=document.createElement('details');
@@ -60,7 +76,7 @@ function controlPicker(initial,onPick) {
       group('Palette colors',Object.keys(controls).filter(key=>key.startsWith('swatch')))
     ]),
     group('Effects',['shape'],shapes.filter(shape=>Object.keys(shape.parameters).length).map(shape=>
-      group(shape.label,Object.keys(shape.parameters))
+      group(shape.label,Object.keys(shape.parameters).map(key=>key==='sizeSeed'?'sizeSeedRandomizer':key))
     ))
   );
   root.append(menu);
@@ -80,7 +96,7 @@ function field(label,descriptor,value) {
     input.type=descriptor.type;
     if(input.type==='number') input.step='any';
   }
-  input.value=descriptor.type==='checkbox'?(value?'on':'off'):value;
+  input.value=descriptor.options?.off && typeof value==='boolean'?(value?'on':'off'):value;
   input.required=true;
   row.append(input);
   return row;
@@ -98,22 +114,61 @@ export function mountAutomation(getContext,save,removeGroup) {
     remove.textContent='×';
     remove.setAttribute('aria-label','Remove control');
     remove.onclick=()=>row.remove();
-    function update() {
+    function colorStops(colors) {
+      const stops=document.createElement('div');
+      stops.className='color-stops';
+      const list=document.createElement('div');
+      const append=color=>{
+        const stop=field('Color '+(list.children.length+1),{type:'color'},color);
+        list.append(stop);
+        return stop.querySelector('input');
+      };
+      colors.forEach(append);
+      const add=document.createElement('button');
+      add.type='button';
+      add.textContent='Add color';
+      add.onclick=()=>append(list.lastElementChild.querySelector('input').value).focus();
+      const trim=document.createElement('button');
+      trim.type='button';
+      trim.textContent='Remove last color';
+      trim.onclick=()=>{
+        if(list.children.length>1) list.lastElementChild.remove();
+      };
+      stops.append(list,add,trim);
+      return stops;
+    }
+    function update(track) {
       const id=selectedKey, descriptor=controls[id];
       const frame=frames[0];
       const value=descriptor.swatch!==undefined ? (frame.params.palette[descriptor.swatch]??'#ffffff') :
         frame.params[id] ?? frame[id] ?? (id==='paletteCount'?frame.requestedPaletteSize:
         id==='paletteSource' && frame.choice!=='edited'?frame.choice:'image');
+      if(descriptor.swatch!==undefined) {
+        row.replaceChildren(picker,colorStops(track?.colors??(track?[track.start,track.end]:[value,value])),remove);
+        return;
+      }
       const number=descriptor.type==='number';
-      const start=field('Start',descriptor,value);
-      const end=number?field('Step',descriptor,id==='delay'?10:1):field('End',descriptor,value);
-      row.replaceChildren(picker,start,end,remove);
+      const initial=id==='sizeSeedRandomizer'?true:value;
+      const start=field('Start',descriptor,track?.start??initial);
+      if(!number) {
+        row.replaceChildren(picker,start,field('End',descriptor,track?.end??initial),remove);
+        return;
+      }
+      const method=field(motion.label,motion,track?.motion??'step');
+      method.className='track-motion';
+      const select=method.querySelector('select');
+      const target=()=>select.value==='step' ?
+        field('Step',descriptor,track?.step??(id==='delay'?10:1)) :
+        field('End',descriptor,(track?.motion==='step' || !track?.motion ? descriptor.max : track.end));
+      let end=target();
+      select.onchange=()=>{
+        const replacement=target();
+        end.replaceWith(replacement);
+        end=replacement;
+      };
+      row.replaceChildren(picker,start,end,remove,method);
     }
-    update();
-    if(saved) {
-      row.children[1].lastChild.value=saved.start;
-      row.children[2].lastChild.value=saved.type==='number'?saved.step:saved.end;
-    }
+    update(saved);
     container.append(row);
   }
   function showGroup({frames:members,saved,overlap=0}) {
@@ -126,9 +181,10 @@ export function mountAutomation(getContext,save,removeGroup) {
     };
     $('overlapInfo').hidden=!overlap;
     $('overlapInfo').textContent=`Saving moves ${overlap} selected frame${overlap===1?'':'s'} out of existing groups. Empty groups disappear. Previous automation on those frames will be removed.`;
-    $('targetInfo').textContent=frames.length+(frames.length===1?' frame. ':' frames in timeline order. ')+'Colors fade between endpoints. Switches and menus change halfway through.';
+    $('targetInfo').textContent=frames.length+(frames.length===1?' frame. ':' frames in timeline order. ')+'Palette colors fade through their stops. Switches and menus change halfway through.';
     $('trackError').textContent='';
     container.replaceChildren();
+    $('automationPreset').value='';
     if(saved) {
       for(const [key,track] of saved.tracks) add(key,track);
     } else {
@@ -167,6 +223,14 @@ export function mountAutomation(getContext,save,removeGroup) {
     showGroup(choices[0]);
     dialog.showModal();
   };
+  $('automationPreset').onchange=event=>{
+    const preset=presets[event.target.value];
+    if(!preset) return;
+    container.replaceChildren();
+    $('trackError').textContent='';
+    for(const [key,track] of preset) add(key,track);
+    event.target.value='';
+  };
   $('addTrack').onclick=()=>{
     const used=new Set([...container.querySelectorAll('.control-picker > input')].map(input=>input.value));
     const key=Object.keys(controls).find(key=>!used.has(key));
@@ -178,11 +242,19 @@ export function mountAutomation(getContext,save,removeGroup) {
     const error=message=>{ $('trackError').textContent=message; };
     for(const row of container.children) {
       const [picker,a,b]=row.querySelectorAll('input,select');
-      if(!a.reportValidity()||!b.reportValidity()) return;
       const key=picker.value, descriptor=controls[key];
       if(tracks.has(key)) return error('Choose each control only once.');
+      if(descriptor.swatch!==undefined) {
+        const colors=[...row.querySelectorAll('input[type=color]')].map(input=>input.value);
+        tracks.set(key,{...descriptor,colors});
+        continue;
+      }
+      if(!a.reportValidity()||!b.reportValidity()) return;
       const number=descriptor.type==='number';
-      tracks.set(key,{...descriptor,start:number?a.valueAsNumber:a.value,end:b.value,step:b.valueAsNumber});
+      tracks.set(key,number ? {
+        ...descriptor,start:a.valueAsNumber,end:b.valueAsNumber,step:b.valueAsNumber,
+        motion:row.querySelector('.track-motion select').value
+      } : {...descriptor,start:a.value,end:b.value});
     }
     if(!tracks.size) return error('Add a control first.');
     const effects=new Set([...tracks.values()].map(t=>t.shape).filter(Boolean));

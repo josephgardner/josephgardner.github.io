@@ -12,9 +12,9 @@
 </head>
 <body>
 <header><div class="bar">
-<div class="brand" title="Pixelator v2.0.0-dev.8">
+<div class="brand" title="Pixelator v2.0.0-dev.9">
 <a href="./" aria-label="Pixelator home"><img class="mark" src="./favicon.svg" alt=""></a>
-<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.8</button></span>
+<div class="brand-name"><a href="./">Pixelator</a> <span class="version"><button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.9</button></span>
 <small class="credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
 <svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a></small></div></div>
@@ -142,7 +142,7 @@
 <section><h2>Effects</h2><div id="shapeControls"></div><p id="effectHint" class="hint" role="status"></p><button id="effectPalette" class="quiet" type="button" aria-describedby="effectHint" hidden>Use Custom palette</button><button id="svgDownload" hidden>↓ Export SVG</button></section>
 <small class="credit mobile-credit">Created by <a href="https://github.com/DonutsR-Good" target="_blank" rel="noopener noreferrer" title="DonutsR-Good on GitHub">DonutsR_Good</a>
 <a class="youtube" href="https://www.youtube.com/@DonutsR_Good" target="_blank" rel="noopener noreferrer" aria-label="DonutsR_Good on YouTube" title="YouTube">
-<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.8</button></small>
+<svg viewBox="0 0 20 14" width="16" height="12" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 0C1 0 0 0 0 7s1 7 10 7 10 0 10-7S19 0 10 0ZM8 4v6l5-3Z"/></svg></a> · <button class="release-link" type="button" aria-haspopup="dialog" title="What’s new in Pixelator">v2.0.0-dev.9</button></small>
 </aside>
 </div>
 <p id="notice" role="status"></p>
@@ -161,9 +161,17 @@
 </div>
 <p id="overlapInfo" hidden></p>
 <p id="targetInfo"></p>
+<label>Load preset
+<select id="automationPreset">
+<option value="">Choose a preset</option>
+<option value="sizeSweep">Random Sizes sweep</option>
+<option value="sizePulse">Random Sizes pulse</option>
+<option value="rainbow">Rainbow palette color</option>
+</select>
+</label>
 <div id="tracks"></div>
 <button id="addTrack">+ Add control</button>
-<p class="hint">Start sets the first value. Step adds to it on each selected frame. Grid sizes start at 1. Values stop at the control limits. Removing an automation restores manual settings and paint.</p>
+<p class="hint">Use a negative step to count down. Even ramps reach the end value on the last frame. Removing an automation restores manual settings and paint.</p>
 <p id="trackError" role="alert"></p>
 <div class="dialog-actions"><button id="cancelTracks">Cancel</button><button class="primary" id="saveTracks">Save</button></div>
 </dialog>
@@ -178,6 +186,11 @@
 <dialog id="whatsNew" aria-labelledby="notesTitle">
 <form method="dialog"><h2 id="notesTitle">What’s new in Pixelator</h2><button>Close</button></form>
 <!-- releases -->
+<section><small>v2.0.0-dev.9 · 2026-12-31</small><h3>GIF automation presets and large-photo fixes · Prerelease</h3>
+<ul><li>Start with a Random Sizes sweep or pulse, or fade a palette color through a rainbow. Edit the preset after loading it.</li>
+<li>Choose On or Off at either end of Random Sizes seed automation. Add as many color stops as you need to a palette color.</li>
+<li>Animate numeric controls with signed steps, even ramps, random ranges, or an out-and-back motion.</li>
+<li>Duplicate large photos up to the frame limit. If a GIF would exceed the pixel budget, export scales it down and shows the exported dimensions.</li></ul></section>
 <section><small>v2.0.0-dev.8 · 2026-12-31</small><h3>Photo and GIF editing in one place · Prerelease</h3>
 <ul><li>Photos start with one frame. Use Duplicate or Add images to turn a photo into an animation. Export switches from PNG to GIF when you add a second frame.</li>
 <li>Import an MP4 to edit and export it as a GIF. Pixelator samples up to 300 frames in your browser.</li>
